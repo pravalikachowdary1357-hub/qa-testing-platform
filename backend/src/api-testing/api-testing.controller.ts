@@ -16,6 +16,7 @@ import { ApiTestingService } from './api-testing.service';
 import { CreateApiTestRequestDto } from './dto/create-api-test-request.dto';
 import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
 import { ListApiTestRequestsQueryDto } from './dto/list-api-test-requests-query.dto';
+import { ExecuteAllApiTestsDto } from './dto/execute-all-api-tests.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission } from '../auth/require-permission.decorator';
@@ -61,6 +62,14 @@ export class ApiTestingController {
   @RequirePermission('api_testing:manage')
   remove(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
     return this.apiTestingService.remove(id, actor);
+  }
+
+  // Runs every API test of a product (optionally one environment) and returns
+  // one summary. Declared before ':id/execute' so the two paths never clash.
+  @Post('execute-all')
+  @RequirePermission('api_testing:execute')
+  executeAll(@Body() dto: ExecuteAllApiTestsDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.apiTestingService.executeAll(dto, actor);
   }
 
   @Post(':id/execute')

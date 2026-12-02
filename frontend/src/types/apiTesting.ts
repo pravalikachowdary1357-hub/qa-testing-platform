@@ -109,3 +109,29 @@ export interface CreateApiTestRequestPayload {
 }
 
 export type UpdateApiTestRequestPayload = Partial<CreateApiTestRequestPayload>;
+
+// "Run all": one summary for a whole group of API tests.
+export type ApiRunAllOutcome = 'PASSED' | 'FAILED' | 'ERROR' | 'NOT_CHECKED' | 'SKIPPED';
+
+export interface ApiRunAllItem {
+  id: string;
+  name: string;
+  outcome: ApiRunAllOutcome;
+  statusCode: number | null;
+  responseTimeMs: number | null;
+  message: string | null;
+  executionId: string | null;
+}
+
+export interface ApiRunAllSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  errored: number;
+  notChecked: number;
+  skipped: number;
+  truncated: boolean;
+  maxRequests: number;
+  durationMs: number;
+  results: ApiRunAllItem[];
+}

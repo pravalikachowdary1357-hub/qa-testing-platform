@@ -4,6 +4,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { ApiAuthType, HttpMethod } from '../../generated/prisma/enums.js';
 import { CreateApiTestRequestDto } from './dto/create-api-test-request.dto';
 import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
+import { ExecuteAllApiTestsDto } from './dto/execute-all-api-tests.dto';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { assertSameOrganization, productOrganizationScopeWhere } from '../common/organization-scope.util';
 import { safeFetch } from '../common/safe-fetch.util';
@@ -57,6 +58,23 @@ const LIST_SELECT = {
 
 const MAX_RESPONSE_BODY_LENGTH = 200000;
 const REQUEST_TIMEOUT_MS = 15000;
+
+// "Run all" limits: keep one run inside the serverless time limit.
+const RUN_ALL_MAX_REQUESTS = 50;
+const RUN_ALL_PARALLEL = 3;
+const RUN_ALL_TIME_BUDGET_MS = 45000;
+
+export type RunAllOutcome = 'PASSED' | 'FAILED' | 'ERROR' | 'NOT_CHECKED' | 'SKIPPED';
+
+export interface RunAllItem {
+  id: string;
+  name: string;
+  outcome: RunAllOutcome;
+  statusCode: number | null;
+  responseTimeMs: number | null;
+  message: string | null;
+  executionId: string | null;
+}
 
 @Injectable()
 export class ApiTestingService {
@@ -302,6 +320,97 @@ export class ApiTestingService {
         errorMessage,
       },
     });
+  }
+
+  // Runs every request of a product one after another (a few at a time) and
+  // returns one summary. Each run is saved as a normal execution, exactly as
+  // if the tester had pressed Run on each request.
+  async executeAll(dto: ExecuteAllApiTestsDto, actor: AuthenticatedUser) {
+    await this.assertProductInScope(dto.productId, actor.organizationId);
+
+    const found = await this.prisma.apiTestRequest.findMany({
+      where: {
+        productId: dto.productId,
+        ...(dto.environmentId ? { environmentId: dto.environmentId } : {}),
+      },
+      select: { id: true, name: true },
+      orderBy: { createdAt: 'asc' },
+      take: RUN_ALL_MAX_REQUESTS + 1,
+    });
+    const truncated = found.length > RUN_ALL_MAX_REQUESTS;
+    const requests = found.slice(0, RUN_ALL_MAX_REQUESTS);
+
+    const startedAt = Date.now();
+    const results: RunAllItem[] = new Array(requests.length);
+    let next = 0;
+
+    const worker = async () => {
+      while (next < requests.length) {
+        const index = next++;
+        const { id, name } = requests[index];
+
+        if (Date.now() - startedAt > RUN_ALL_TIME_BUDGET_MS) {
+          results[index] = {
+            id,
+            name,
+            outcome: 'SKIPPED',
+            statusCode: null,
+            responseTimeMs: null,
+            message: 'Not run: the time limit for one run was reached. Run again to continue.',
+            executionId: null,
+          };
+          continue;
+        }
+
+        try {
+          const execution = await this.execute(id, actor);
+          let outcome: RunAllOutcome;
+          if (execution.errorMessage) outcome = 'ERROR';
+          else if (execution.passed === true) outcome = 'PASSED';
+          else if (execution.passed === false) outcome = 'FAILED';
+          else outcome = 'NOT_CHECKED';
+          results[index] = {
+            id,
+            name,
+            outcome,
+            statusCode: execution.statusCode,
+            responseTimeMs: execution.responseTimeMs,
+            message:
+              execution.errorMessage ??
+              (outcome === 'NOT_CHECKED' ? 'No expected status or checks are set' : null),
+            executionId: execution.id,
+          };
+        } catch (error) {
+          results[index] = {
+            id,
+            name,
+            outcome: 'ERROR',
+            statusCode: null,
+            responseTimeMs: null,
+            message: error instanceof Error ? error.message : 'Request failed',
+            executionId: null,
+          };
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(RUN_ALL_PARALLEL, requests.length) }, () => worker()),
+    );
+
+    const count = (outcome: RunAllOutcome) => results.filter((r) => r.outcome === outcome).length;
+    return {
+      total: results.length,
+      passed: count('PASSED'),
+      failed: count('FAILED'),
+      errored: count('ERROR'),
+      notChecked: count('NOT_CHECKED'),
+      skipped: count('SKIPPED'),
+      truncated,
+      maxRequests: RUN_ALL_MAX_REQUESTS,
+      durationMs: Date.now() - startedAt,
+      results,
+    };
   }
 
   // undefined = leave unchanged; null/empty = clear; otherwise the cleaned checks.

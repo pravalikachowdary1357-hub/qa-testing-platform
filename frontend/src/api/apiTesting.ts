@@ -3,6 +3,7 @@ import type {
   ApiTestExecution,
   ApiTestExecutionSummary,
   ApiTestRequest,
+  ApiRunAllSummary,
   ApiTestRequestListItem,
   CreateApiTestRequestPayload,
   UpdateApiTestRequestPayload,
@@ -112,6 +113,16 @@ export async function updateApiTestRequest(
 
 export function deleteApiTestRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api-testing/${id}`, { method: 'DELETE' });
+}
+
+export function executeAllApiTestRequests(
+  productId: string,
+  environmentId?: string,
+): Promise<ApiRunAllSummary> {
+  return apiFetch<ApiRunAllSummary>('/api-testing/execute-all', {
+    method: 'POST',
+    body: JSON.stringify({ productId, ...(environmentId ? { environmentId } : {}) }),
+  });
 }
 
 export function executeApiTestRequest(id: string): Promise<ApiTestExecution> {

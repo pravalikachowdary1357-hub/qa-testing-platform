@@ -23,6 +23,7 @@ import {
 } from '@mui/material';
 import type { ChipProps } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import PlaylistPlayIcon from '@mui/icons-material/PlaylistPlay';
 import SearchIcon from '@mui/icons-material/Search';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import EditIcon from '@mui/icons-material/Edit';
@@ -40,9 +41,11 @@ import {
 import type { ApiTestRequestFormValues } from '../components/apitesting/ApiTestRequestFormDialog';
 import { ApiTestRequestDetailDialog } from '../components/apitesting/ApiTestRequestDetailDialog';
 import { DeleteApiTestRequestDialog } from '../components/apitesting/DeleteApiTestRequestDialog';
+import { ApiRunAllSummaryDialog } from '../components/apitesting/ApiRunAllSummaryDialog';
 import {
   createApiTestRequest,
   deleteApiTestRequest,
+  executeAllApiTestRequests,
   fetchApiTestRequest,
   fetchApiTestRequests,
   updateApiTestRequest,
@@ -55,6 +58,7 @@ import { useProductContext } from '../context/ProductContext';
 import type {
   ApiHttpMethod,
   ApiTestRequestListItem,
+  ApiRunAllSummary,
   CreateApiTestRequestPayload,
 } from '../types/apiTesting';
 import type { ApiProduct } from '../types/product';
@@ -118,6 +122,9 @@ export function ApiTestingPage() {
   const [snackbar, setSnackbar] = useState<{ message: string; severity: 'success' | 'error' } | null>(
     null,
   );
+
+  const [runningAll, setRunningAll] = useState(false);
+  const [runSummary, setRunSummary] = useState<ApiRunAllSummary | null>(null);
 
   const loadRequests = () => {
     setError(null);
@@ -229,6 +236,35 @@ export function ApiTestingPage() {
     setSnackbar({ message: 'API test request updated.', severity: 'success' });
   };
 
+  // Requests that "Run all" will run: the selected product, narrowed by the
+  // environment filter when one is chosen.
+  const runnableCount = (requests ?? []).filter(
+    (request) => environmentFilter === ALL || request.environmentId === environmentFilter,
+  ).length;
+
+  const handleRunAll = async () => {
+    if (!currentProduct) return;
+    setRunningAll(true);
+    try {
+      const summary = await executeAllApiTestRequests(
+        currentProduct.id,
+        environmentFilter === ALL ? undefined : environmentFilter,
+      );
+      setRunSummary(summary);
+      await loadRequests();
+    } catch (err: unknown) {
+      setSnackbar({
+        message:
+          err instanceof ApiError
+            ? `Run all failed (HTTP ${err.status}).`
+            : 'Run all failed. Please try again.',
+        severity: 'error',
+      });
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
   const handleDeleteConfirm = async () => {
     if (!deletingRequest) return;
     await deleteApiTestRequest(deletingRequest.id);
@@ -295,6 +331,26 @@ export function ApiTestingPage() {
               exportDisabled={!requests || requests.length === 0}
               exportLabel="Export API Tests"
             />
+            <Tooltip
+              title={
+                currentProduct
+                  ? 'Run every API test of this product and see one summary'
+                  : 'Select a product in the top bar first'
+              }
+            >
+              <span>
+                <Button
+                  variant="outlined"
+                  startIcon={
+                    runningAll ? <CircularProgress size={16} /> : <PlaylistPlayIcon />
+                  }
+                  onClick={handleRunAll}
+                  disabled={runningAll || !currentProduct || runnableCount === 0}
+                >
+                  {runningAll ? 'Running…' : `Run all (${runnableCount})`}
+                </Button>
+              </span>
+            </Tooltip>
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setFormMode('create')}>
               New Request
             </Button>
@@ -487,6 +543,15 @@ export function ApiTestingPage() {
       <ApiTestRequestDetailDialog
         apiTestRequestId={viewingRequestId}
         onClose={() => setViewingRequestId(null)}
+      />
+
+      <ApiRunAllSummaryDialog
+        summary={runSummary}
+        onClose={() => setRunSummary(null)}
+        onOpenRequest={(id) => {
+          setRunSummary(null);
+          setViewingRequestId(id);
+        }}
       />
 
       <DeleteApiTestRequestDialog
