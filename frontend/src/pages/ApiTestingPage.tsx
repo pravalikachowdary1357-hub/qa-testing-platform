@@ -44,6 +44,7 @@ import { DeleteApiTestRequestDialog } from '../components/apitesting/DeleteApiTe
 import { ApiRunAllSummaryDialog } from '../components/apitesting/ApiRunAllSummaryDialog';
 import {
   createApiTestRequest,
+  createDefectsFromApiTests,
   deleteApiTestRequest,
   executeAllApiTestRequests,
   fetchApiTestRequest,
@@ -55,6 +56,7 @@ import { fetchEnvironments } from '../api/environments';
 import { fetchReleases } from '../api/release';
 import { ApiError } from '../api/client';
 import { useProductContext } from '../context/ProductContext';
+import { useAuth } from '../context/AuthContext';
 import type {
   ApiHttpMethod,
   ApiTestRequestListItem,
@@ -96,6 +98,8 @@ function lastResultLabel(item: ApiTestRequestListItem): string | null {
 
 export function ApiTestingPage() {
   const { currentProduct } = useProductContext();
+  const { hasPermission } = useAuth();
+  const canExecute = hasPermission('api_testing:execute');
   const reportHeader = useReportHeader('API Testing');
   const [requests, setRequests] = useState<ApiTestRequestListItem[] | null>(null);
   const [products, setProducts] = useState<ApiProduct[]>([]);
@@ -333,9 +337,11 @@ export function ApiTestingPage() {
             />
             <Tooltip
               title={
-                currentProduct
-                  ? 'Run every API test of this product and see one summary'
-                  : 'Select a product in the top bar first'
+                !canExecute
+                  ? 'Your role cannot run API tests. Only roles with execute access (for example Tester) can.'
+                  : currentProduct
+                    ? 'Run every API test of this product and see one summary'
+                    : 'Select a product in the top bar first'
               }
             >
               <span>
@@ -345,7 +351,7 @@ export function ApiTestingPage() {
                     runningAll ? <CircularProgress size={16} /> : <PlaylistPlayIcon />
                   }
                   onClick={handleRunAll}
-                  disabled={runningAll || !currentProduct || runnableCount === 0}
+                  disabled={runningAll || !canExecute || !currentProduct || runnableCount === 0}
                 >
                   {runningAll ? 'Running…' : `Run all (${runnableCount})`}
                 </Button>
@@ -552,6 +558,9 @@ export function ApiTestingPage() {
           setRunSummary(null);
           setViewingRequestId(id);
         }}
+        onCreateDefects={
+          canExecute && hasPermission('defects:write') ? createDefectsFromApiTests : undefined
+        }
       />
 
       <DeleteApiTestRequestDialog

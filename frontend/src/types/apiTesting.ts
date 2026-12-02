@@ -123,6 +123,14 @@ export interface ApiRunAllItem {
   executionId: string | null;
 }
 
+// Result of "Create defects for failed".
+export interface ApiCreateDefectsResult {
+  createdCount: number;
+  skippedCount: number;
+  created: { executionId: string; defectId: string; title: string }[];
+  skipped: { executionId: string; name: string | null; reason: string }[];
+}
+
 export interface ApiRunAllSummary {
   total: number;
   passed: number;

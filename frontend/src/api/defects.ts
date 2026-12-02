@@ -34,3 +34,39 @@ export function importDefects(productId: string, file: File): Promise<ImportResu
   formData.append('file', file);
   return apiUpload<ImportResultSummary>(`/defects/import?productId=${productId}`, formData);
 }
+
+// ---- Create defects from failed tests (all test types) ----
+
+export type FailedTestSource = 'TEST_EXECUTION' | 'AUTOMATION' | 'PERFORMANCE' | 'SECURITY' | 'API';
+
+export interface FailedTestCandidate {
+  key: string;
+  source: FailedTestSource;
+  sourceId: string;
+  title: string;
+  detail: string;
+  severity: string;
+  occurredAt: string;
+  alreadyOpen: boolean;
+}
+
+export interface FromFailedTestsResult {
+  createdCount: number;
+  skippedCount: number;
+  created: { key: string; defectId: string; title: string }[];
+  skipped: { key: string; title: string | null; reason: string }[];
+}
+
+export function fetchFailedTests(productId: string): Promise<FailedTestCandidate[]> {
+  return apiFetch<FailedTestCandidate[]>(`/defects/failed-tests?productId=${productId}`);
+}
+
+export function createDefectsFromFailedTests(
+  productId: string,
+  items: { source: FailedTestSource; sourceId: string }[],
+): Promise<FromFailedTestsResult> {
+  return apiFetch<FromFailedTestsResult>('/defects/from-failed-tests', {
+    method: 'POST',
+    body: JSON.stringify({ productId, items }),
+  });
+}

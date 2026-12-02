@@ -17,6 +17,7 @@ import { CreateApiTestRequestDto } from './dto/create-api-test-request.dto';
 import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
 import { ListApiTestRequestsQueryDto } from './dto/list-api-test-requests-query.dto';
 import { ExecuteAllApiTestsDto } from './dto/execute-all-api-tests.dto';
+import { CreateDefectsFromApiTestsDto } from './dto/create-defects-from-api-tests.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission } from '../auth/require-permission.decorator';
@@ -70,6 +71,13 @@ export class ApiTestingController {
   @RequirePermission('api_testing:execute')
   executeAll(@Body() dto: ExecuteAllApiTestsDto, @CurrentUser() actor: AuthenticatedUser) {
     return this.apiTestingService.executeAll(dto, actor);
+  }
+
+  // Files one defect per failed run. The service also requires defects:write.
+  @Post('create-defects')
+  @RequirePermission('api_testing:execute')
+  createDefects(@Body() dto: CreateDefectsFromApiTestsDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.apiTestingService.createDefectsFromFailures(dto, actor);
   }
 
   @Post(':id/execute')

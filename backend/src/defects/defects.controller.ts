@@ -21,6 +21,11 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { DefectsService } from './defects.service';
+import { FailedTestsService } from './failed-tests.service';
+import {
+  CreateDefectsFromFailedTestsDto,
+  ListFailedTestsQueryDto,
+} from './dto/failed-tests.dto';
 import { CreateDefectDto } from './dto/create-defect.dto';
 import { UpdateDefectDto } from './dto/update-defect.dto';
 import { ListDefectsQueryDto } from './dto/list-defects-query.dto';
@@ -42,7 +47,32 @@ const IMPORT_INTERCEPTOR = FileInterceptor('file', {
 @Controller('defects')
 @UseGuards(AuthGuard, PermissionsGuard)
 export class DefectsController {
-  constructor(private readonly defectsService: DefectsService) {}
+  constructor(
+    private readonly defectsService: DefectsService,
+    private readonly failedTestsService: FailedTestsService,
+  ) {}
+
+  // Failed tests of every kind for one product (manual, automation,
+  // performance, security, API). Declared before ':id' so it is not read as
+  // a defect id.
+  @Get('failed-tests')
+  @SkipAuditTrail()
+  @RequirePermission('defects:write')
+  listFailedTests(
+    @Query() query: ListFailedTestsQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.failedTestsService.list(query.productId, actor);
+  }
+
+  @Post('from-failed-tests')
+  @RequirePermission('defects:write')
+  createFromFailedTests(
+    @Body() dto: CreateDefectsFromFailedTestsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.failedTestsService.createFromSelection(dto, actor);
+  }
 
   @Get()
   @RequirePermission('defects:read')

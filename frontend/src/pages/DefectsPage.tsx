@@ -21,6 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import BugReportIcon from '@mui/icons-material/BugReport';
 import SearchIcon from '@mui/icons-material/Search';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import EditIcon from '@mui/icons-material/Edit';
@@ -35,6 +36,7 @@ import type { ImportResultSummary } from '../components/common/ImportResultDialo
 import { DefectFormDialog } from '../components/defect/DefectFormDialog';
 import { DefectDetailDialog } from '../components/defect/DefectDetailDialog';
 import { DeleteDefectDialog } from '../components/defect/DeleteDefectDialog';
+import { FailedTestsDialog } from '../components/defect/FailedTestsDialog';
 import {
   createDefect,
   deleteDefect,
@@ -51,6 +53,7 @@ import { fetchTestExecutions } from '../api/testExecutions';
 import { ApiError } from '../api/client';
 import { exportToCsvWithAudit } from '../utils/csvExport';
 import { useProductContext } from '../context/ProductContext';
+import { useAuth } from '../context/AuthContext';
 import type {
   ApiDefect,
   ApiDefectPriority,
@@ -115,6 +118,8 @@ const TESTER_STATUSES: ApiDefectStatus[] = [
 
 export function DefectsPage() {
   const { currentProduct } = useProductContext();
+  const { hasPermission } = useAuth();
+  const [failedTestsOpen, setFailedTestsOpen] = useState(false);
   const reportHeader = useReportHeader('Defects');
   const [defects, setDefects] = useState<ApiDefect[] | null>(null);
   const [products, setProducts] = useState<ApiProduct[]>([]);
@@ -350,6 +355,26 @@ export function DefectsPage() {
               importLabel="Import Defects"
               exportLabel="Export Defects"
             />
+            {hasPermission('defects:write') && (
+              <Tooltip
+                title={
+                  currentProduct
+                    ? 'Find failed manual, automation, performance, security and API tests and file defects for them'
+                    : 'Select a product in the top bar first'
+                }
+              >
+                <span>
+                  <Button
+                    variant="outlined"
+                    startIcon={<BugReportIcon />}
+                    onClick={() => setFailedTestsOpen(true)}
+                    disabled={!currentProduct}
+                  >
+                    From failed tests
+                  </Button>
+                </span>
+              </Tooltip>
+            )}
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setFormMode('create')}>
               Report Defect
             </Button>
@@ -557,6 +582,21 @@ export function DefectsPage() {
       />
 
       <DefectDetailDialog defectId={viewingDefectId} onClose={() => setViewingDefectId(null)} />
+
+      <FailedTestsDialog
+        open={failedTestsOpen}
+        productId={currentProduct?.id}
+        onClose={() => setFailedTestsOpen(false)}
+        onCreated={(result) => {
+          if (result.createdCount > 0) {
+            void loadDefects();
+            setSnackbar({
+              message: `${result.createdCount} defect(s) created from failed tests.`,
+              severity: 'success',
+            });
+          }
+        }}
+      />
 
       <DeleteDefectDialog
         defect={deletingDefect}

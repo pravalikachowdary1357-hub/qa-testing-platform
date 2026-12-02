@@ -3,6 +3,7 @@ import type {
   ApiTestExecution,
   ApiTestExecutionSummary,
   ApiTestRequest,
+  ApiCreateDefectsResult,
   ApiRunAllSummary,
   ApiTestRequestListItem,
   CreateApiTestRequestPayload,
@@ -122,6 +123,15 @@ export function executeAllApiTestRequests(
   return apiFetch<ApiRunAllSummary>('/api-testing/execute-all', {
     method: 'POST',
     body: JSON.stringify({ productId, ...(environmentId ? { environmentId } : {}) }),
+  });
+}
+
+export function createDefectsFromApiTests(
+  executionIds: string[],
+): Promise<ApiCreateDefectsResult> {
+  return apiFetch<ApiCreateDefectsResult>('/api-testing/create-defects', {
+    method: 'POST',
+    body: JSON.stringify({ executionIds }),
   });
 }
 

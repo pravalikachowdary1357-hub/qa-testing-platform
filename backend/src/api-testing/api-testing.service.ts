@@ -1,7 +1,20 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { Prisma } from '../../generated/prisma/client.js';
-import { ApiAuthType, HttpMethod } from '../../generated/prisma/enums.js';
+import {
+  ApiAuthType,
+  DefectPriority,
+  DefectSeverity,
+  HttpMethod,
+} from '../../generated/prisma/enums.js';
+import { DefectsService } from '../defects/defects.service';
+import { ALL_DEFECT_STATUSES, DEFECT_STATUS_GROUP } from '../defects/defect-status';
+import { CreateDefectsFromApiTestsDto } from './dto/create-defects-from-api-tests.dto';
 import { CreateApiTestRequestDto } from './dto/create-api-test-request.dto';
 import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
 import { ExecuteAllApiTestsDto } from './dto/execute-all-api-tests.dto';
@@ -78,7 +91,10 @@ export interface RunAllItem {
 
 @Injectable()
 export class ApiTestingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly defects: DefectsService,
+  ) {}
 
   findAll(productId: string | undefined, actorOrganizationId: string | null) {
     return this.prisma.apiTestRequest.findMany({
@@ -410,6 +426,117 @@ export class ApiTestingService {
       maxRequests: RUN_ALL_MAX_REQUESTS,
       durationMs: Date.now() - startedAt,
       results,
+    };
+  }
+
+  // Creates one defect for each failed API test run. A request that already
+  // has an open defect with the same title is skipped, so pressing the button
+  // twice never files duplicates. Passwords, tokens, headers and request
+  // bodies are never copied into a defect.
+  async createDefectsFromFailures(dto: CreateDefectsFromApiTestsDto, actor: AuthenticatedUser) {
+    if (!actor.permissions.includes('defects:write')) {
+      throw new ForbiddenException('You do not have the required permission: defects:write.');
+    }
+
+    const openStatuses = ALL_DEFECT_STATUSES.filter(
+      (status) => DEFECT_STATUS_GROUP[status] !== 'closed',
+    );
+    const created: { executionId: string; defectId: string; title: string }[] = [];
+    const skipped: { executionId: string; name: string | null; reason: string }[] = [];
+
+    for (const executionId of Array.from(new Set(dto.executionIds))) {
+      const execution = await this.prisma.apiTestExecution.findUnique({
+        where: { id: executionId },
+        include: {
+          apiRequest: {
+            include: {
+              product: { select: { organizationId: true } },
+              environment: { select: { name: true } },
+            },
+          },
+        },
+      });
+      if (!execution) {
+        skipped.push({ executionId, name: null, reason: 'Run not found' });
+        continue;
+      }
+      const request = execution.apiRequest;
+      try {
+        assertSameOrganization(
+          actor.organizationId,
+          request.product.organizationId,
+          'Run not found',
+        );
+      } catch {
+        skipped.push({ executionId, name: null, reason: 'Run not found' });
+        continue;
+      }
+      if (execution.passed !== false) {
+        skipped.push({ executionId, name: request.name, reason: 'This run did not fail' });
+        continue;
+      }
+
+      const title = `API test failed: ${request.name}`;
+      const existing = await this.prisma.defect.findFirst({
+        where: { productId: request.productId, title, status: { in: openStatuses } },
+        select: { id: true },
+      });
+      if (existing) {
+        skipped.push({
+          executionId,
+          name: request.name,
+          reason: 'An open defect already exists for this request',
+        });
+        continue;
+      }
+
+      const checks = Array.isArray(execution.assertionResults)
+        ? (execution.assertionResults as unknown as AssertionResult[])
+        : [];
+      const failedChecks = checks.filter((check) => check.passed === false);
+      const expectedLines =
+        checks.length > 0
+          ? checks.map((check) => check.check)
+          : [request.expectedStatus != null ? `Status is ${request.expectedStatus}` : 'A successful response'];
+      const actualLines =
+        failedChecks.length > 0
+          ? failedChecks.map((check) => `${check.check}: ${check.detail}`)
+          : [`Status ${execution.statusCode ?? 'none'}`];
+      const serverError = (execution.statusCode ?? 0) >= 500;
+
+      const defect = await this.defects.create(
+        {
+          productId: request.productId,
+          environmentId: request.environmentId ?? undefined,
+          releaseId: request.releaseId ?? undefined,
+          title,
+          description: [
+            'Created automatically from a failed API test run in TestSphere.',
+            `Request: ${request.method} ${request.url}`,
+            `Environment: ${request.environment?.name ?? 'None'}`,
+            `Run time: ${execution.executedAt.toISOString()}`,
+            `Run ID: ${execution.id}`,
+          ].join('\n'),
+          stepsToReproduce: [
+            `1. Send a ${request.method} request to ${request.url}.`,
+            '2. Compare the response with the expected result.',
+            'Open the request under API Testing to see the full response and every check.',
+          ].join('\n'),
+          expectedResult: expectedLines.join('\n'),
+          actualResult: actualLines.join('\n'),
+          severity: serverError ? DefectSeverity.CRITICAL : DefectSeverity.MAJOR,
+          priority: serverError ? DefectPriority.HIGH : DefectPriority.MEDIUM,
+        },
+        actor,
+      );
+      created.push({ executionId, defectId: defect.id, title });
+    }
+
+    return {
+      createdCount: created.length,
+      skippedCount: skipped.length,
+      created,
+      skipped,
     };
   }
 

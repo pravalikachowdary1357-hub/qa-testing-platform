@@ -17,7 +17,12 @@ import {
   Typography,
 } from '@mui/material';
 import type { ChipProps } from '@mui/material';
-import type { ApiRunAllOutcome, ApiRunAllSummary } from '../../types/apiTesting';
+import { useEffect, useState } from 'react';
+import type {
+  ApiCreateDefectsResult,
+  ApiRunAllOutcome,
+  ApiRunAllSummary,
+} from '../../types/apiTesting';
 
 const OUTCOME_LABELS: Record<ApiRunAllOutcome, string> = {
   PASSED: 'Passed',
@@ -39,14 +44,44 @@ interface ApiRunAllSummaryDialogProps {
   summary: ApiRunAllSummary | null;
   onClose: () => void;
   onOpenRequest: (id: string) => void;
+  // Omit when the user's role cannot create defects.
+  onCreateDefects?: (executionIds: string[]) => Promise<ApiCreateDefectsResult>;
 }
 
 export function ApiRunAllSummaryDialog({
   summary,
   onClose,
   onOpenRequest,
+  onCreateDefects,
 }: ApiRunAllSummaryDialogProps) {
   const seconds = summary ? (summary.durationMs / 1000).toFixed(1) : '0';
+  const [creating, setCreating] = useState(false);
+  const [defectResult, setDefectResult] = useState<ApiCreateDefectsResult | null>(null);
+  const [defectError, setDefectError] = useState<string | null>(null);
+
+  // A new run starts with a clean defect message.
+  useEffect(() => {
+    setDefectResult(null);
+    setDefectError(null);
+    setCreating(false);
+  }, [summary]);
+
+  const failedExecutionIds = (summary?.results ?? [])
+    .filter((item) => item.outcome === 'FAILED' && item.executionId)
+    .map((item) => item.executionId as string);
+
+  const handleCreateDefects = async () => {
+    if (!onCreateDefects) return;
+    setCreating(true);
+    setDefectError(null);
+    try {
+      setDefectResult(await onCreateDefects(failedExecutionIds));
+    } catch {
+      setDefectError('Could not create the defects. Please try again.');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <Dialog open={summary !== null} onClose={onClose} fullWidth maxWidth="md">
@@ -88,6 +123,23 @@ export function ApiRunAllSummaryDialog({
               <Alert severity="warning" sx={{ mb: 2 }}>
                 The time limit for one run was reached. Press Run all again to run the skipped
                 requests.
+              </Alert>
+            )}
+
+            {defectResult && (
+              <Alert severity={defectResult.createdCount > 0 ? 'success' : 'info'} sx={{ mb: 2 }}>
+                {defectResult.createdCount} defect(s) created
+                {defectResult.skippedCount > 0
+                  ? `, ${defectResult.skippedCount} skipped (${defectResult.skipped
+                      .map((s) => `${s.name ?? 'run'}: ${s.reason}`)
+                      .join('; ')})`
+                  : ''}
+                . Open the Defects page to see them.
+              </Alert>
+            )}
+            {defectError && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {defectError}
               </Alert>
             )}
 
@@ -147,6 +199,18 @@ export function ApiRunAllSummaryDialog({
         )}
       </DialogContent>
       <DialogActions>
+        {onCreateDefects && failedExecutionIds.length > 0 && !defectResult && (
+          <Button
+            color="error"
+            variant="outlined"
+            onClick={handleCreateDefects}
+            disabled={creating}
+          >
+            {creating
+              ? 'Creating defects…'
+              : `Create defects for failed (${failedExecutionIds.length})`}
+          </Button>
+        )}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>
