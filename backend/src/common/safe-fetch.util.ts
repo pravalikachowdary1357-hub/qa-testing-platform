@@ -102,13 +102,13 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 // redirect the request into a private network.
 export async function safeFetch(
   rawUrl: string,
-  init: RequestInit & { headers?: Record<string, string> } = {},
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
   maxRedirects = 5,
 ): Promise<Response> {
   let url = rawUrl;
   let method = init.method ?? 'GET';
   let body = init.body;
-  let headers = { ...(init.headers ?? {}) };
+  let headers: Record<string, string> = { ...(init.headers ?? {}) };
 
   for (let hop = 0; ; hop += 1) {
     await assertPublicHttpUrl(url);

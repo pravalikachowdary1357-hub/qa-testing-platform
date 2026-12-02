@@ -21,6 +21,23 @@ export interface ApiTestRequestEnvironmentRef {
   baseUrl: string | null;
 }
 
+// Extra pass/fail checks saved on an API test, beyond the expected status.
+export interface ApiAssertions {
+  maxResponseTimeMs?: number;
+  bodyContains?: string;
+  // An empty `equals` means "the value must exist".
+  jsonChecks?: { path: string; equals: string }[];
+  // An empty `contains` means "the header must exist".
+  headerChecks?: { name: string; contains: string }[];
+}
+
+// One line of a run's check report.
+export interface ApiAssertionResult {
+  check: string;
+  passed: boolean;
+  detail: string;
+}
+
 export interface ApiTestExecution {
   id: string;
   apiRequestId: string;
@@ -29,6 +46,7 @@ export interface ApiTestExecution {
   responseHeaders: Record<string, string> | null;
   responseBody: string | null;
   passed: boolean | null;
+  assertionResults?: ApiAssertionResult[] | null;
   errorMessage: string | null;
   executedAt: string;
 }
@@ -59,6 +77,7 @@ export interface ApiTestRequestListItem {
   body: string | null;
   authType: ApiAuthType;
   expectedStatus: number | null;
+  assertions?: ApiAssertions | null;
   createdAt: string;
   updatedAt: string;
   product: ApiTestRequestProductRef;
@@ -85,6 +104,8 @@ export interface CreateApiTestRequestPayload {
   authType?: ApiAuthType;
   authConfig?: Record<string, string>;
   expectedStatus?: number;
+  // null clears the checks on an existing request.
+  assertions?: ApiAssertions | null;
 }
 
 export type UpdateApiTestRequestPayload = Partial<CreateApiTestRequestPayload>;

@@ -973,6 +973,7 @@ model ApiTestRequest {
   authType       ApiAuthType @default(NONE) @map("auth_type")
   authConfig     Json?       @map("auth_config")
   expectedStatus Int?        @map("expected_status")
+  assertions     Json?
   createdAt      DateTime    @default(now()) @map("created_at")
   updatedAt      DateTime    @updatedAt @map("updated_at")
 
@@ -995,6 +996,7 @@ model ApiTestExecution {
   responseHeaders Json?    @map("response_headers")
   responseBody    String?  @map("response_body")
   passed          Boolean?
+  assertionResults Json?   @map("assertion_results")
   errorMessage    String?  @map("error_message")
   executedAt      DateTime @default(now()) @map("executed_at")
 

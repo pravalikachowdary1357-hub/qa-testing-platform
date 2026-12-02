@@ -41,6 +41,7 @@ function baseFields(wire: ApiTestRequestBaseWire): ApiTestRequestBaseWire {
     body: wire.body,
     authType: wire.authType,
     expectedStatus: wire.expectedStatus,
+    assertions: wire.assertions ?? null,
     createdAt: wire.createdAt,
     updatedAt: wire.updatedAt,
     product: wire.product,

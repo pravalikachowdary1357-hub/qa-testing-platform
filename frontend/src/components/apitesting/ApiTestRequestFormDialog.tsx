@@ -16,6 +16,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import type {
+  ApiAssertions,
   ApiAuthType,
   ApiHttpMethod,
   ApiTestRequest,
@@ -57,6 +58,38 @@ function rowsToRecord(rows: KeyValueRow[]): Record<string, string> | undefined {
   return Object.keys(record).length > 0 ? record : undefined;
 }
 
+// Keeps every row that has a key, even when the value is empty (an empty
+// value means "must exist" for the JSON and header checks).
+function rowsToPairs(rows: KeyValueRow[]): KeyValueRow[] {
+  return rows
+    .filter((row) => row.key.trim())
+    .map((row) => ({ key: row.key.trim(), value: row.value }));
+}
+
+function assertionsFromValues(values: ApiTestRequestFormValues): ApiAssertions | null {
+  const result: ApiAssertions = {};
+
+  const maxTime = Number(values.maxResponseTimeMs.trim());
+  if (values.maxResponseTimeMs.trim() && Number.isFinite(maxTime) && maxTime > 0) {
+    result.maxResponseTimeMs = Math.round(maxTime);
+  }
+  if (values.bodyContains.trim()) result.bodyContains = values.bodyContains.trim();
+
+  const jsonChecks = rowsToPairs(values.jsonCheckRows).map((row) => ({
+    path: row.key,
+    equals: row.value,
+  }));
+  if (jsonChecks.length > 0) result.jsonChecks = jsonChecks;
+
+  const headerChecks = rowsToPairs(values.headerCheckRows).map((row) => ({
+    name: row.key,
+    contains: row.value,
+  }));
+  if (headerChecks.length > 0) result.headerChecks = headerChecks;
+
+  return Object.keys(result).length > 0 ? result : null;
+}
+
 export interface ApiTestRequestFormValues {
   productId: string;
   environmentId: string;
@@ -74,6 +107,10 @@ export interface ApiTestRequestFormValues {
   authHeaderName: string;
   authValue: string;
   expectedStatus: string;
+  maxResponseTimeMs: string;
+  bodyContains: string;
+  jsonCheckRows: KeyValueRow[];
+  headerCheckRows: KeyValueRow[];
 }
 
 function emptyValues(defaultProductId: string): ApiTestRequestFormValues {
@@ -94,6 +131,10 @@ function emptyValues(defaultProductId: string): ApiTestRequestFormValues {
     authHeaderName: '',
     authValue: '',
     expectedStatus: '',
+    maxResponseTimeMs: '',
+    bodyContains: '',
+    jsonCheckRows: [emptyRow()],
+    headerCheckRows: [emptyRow()],
   };
 }
 
@@ -119,6 +160,17 @@ export function apiTestRequestToFormValues(request: ApiTestRequest): ApiTestRequ
     authHeaderName: request.authType === 'API_KEY' ? (request.authConfig?.headerName ?? '') : '',
     authValue: request.authType === 'API_KEY' ? (request.authConfig?.value ?? '') : '',
     expectedStatus: request.expectedStatus != null ? String(request.expectedStatus) : '',
+    maxResponseTimeMs:
+      request.assertions?.maxResponseTimeMs != null ? String(request.assertions.maxResponseTimeMs) : '',
+    bodyContains: request.assertions?.bodyContains ?? '',
+    jsonCheckRows:
+      request.assertions?.jsonChecks && request.assertions.jsonChecks.length > 0
+        ? request.assertions.jsonChecks.map((check) => ({ key: check.path, value: check.equals }))
+        : [emptyRow()],
+    headerCheckRows:
+      request.assertions?.headerChecks && request.assertions.headerChecks.length > 0
+        ? request.assertions.headerChecks.map((check) => ({ key: check.name, value: check.contains }))
+        : [emptyRow()],
   };
 }
 
@@ -352,6 +404,8 @@ export function ApiTestRequestFormDialog({
         authType: values.authType,
         authConfig,
         expectedStatus,
+        // null clears any checks saved earlier when editing.
+        assertions: assertionsFromValues(values),
       });
       onClose();
     } catch (err: unknown) {
@@ -592,6 +646,53 @@ export function ApiTestRequestFormDialog({
                 value={values.expectedStatus}
                 helperText="Leave blank to skip the pass/fail assertion."
                 onChange={(e) => setValues((prev) => ({ ...prev, expectedStatus: e.target.value }))}
+              />
+
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, pt: 1 }}>
+                Extra checks (optional)
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: -1 }}>
+                The test passes only when the status and every check below pass.
+              </Typography>
+
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Max response time (ms)"
+                  type="number"
+                  fullWidth
+                  placeholder="e.g. 500"
+                  value={values.maxResponseTimeMs}
+                  helperText="Fails when the response is slower than this."
+                  onChange={(e) =>
+                    setValues((prev) => ({ ...prev, maxResponseTimeMs: e.target.value }))
+                  }
+                />
+                <TextField
+                  label="Response body contains"
+                  fullWidth
+                  placeholder="e.g. success"
+                  value={values.bodyContains}
+                  helperText="Fails when this text is not in the response."
+                  onChange={(e) => setValues((prev) => ({ ...prev, bodyContains: e.target.value }))}
+                />
+              </Stack>
+
+              <KeyValueRowsEditor
+                label="JSON value checks"
+                rows={values.jsonCheckRows}
+                onChange={(rows) => setValues((prev) => ({ ...prev, jsonCheckRows: rows }))}
+                keyPlaceholder="Path, e.g. data.items[0].id"
+                valuePlaceholder="Expected value (blank = must exist)"
+                addButtonLabel="Add JSON Check"
+              />
+
+              <KeyValueRowsEditor
+                label="Response header checks"
+                rows={values.headerCheckRows}
+                onChange={(rows) => setValues((prev) => ({ ...prev, headerCheckRows: rows }))}
+                keyPlaceholder="Header, e.g. Content-Type"
+                valuePlaceholder="Must contain (blank = must exist)"
+                addButtonLabel="Add Header Check"
               />
             </>
           )}

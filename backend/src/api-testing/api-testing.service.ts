@@ -7,6 +7,8 @@ import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { assertSameOrganization, productOrganizationScopeWhere } from '../common/organization-scope.util';
 import { safeFetch } from '../common/safe-fetch.util';
+import { evaluateAssertions, sanitizeAssertions } from './api-assertions.util';
+import type { AssertionResult } from './api-assertions.util';
 
 const PRODUCT_REF = { select: { id: true, name: true, organizationId: true } };
 const ENVIRONMENT_REF = { select: { id: true, name: true, baseUrl: true } };
@@ -34,6 +36,7 @@ const LIST_SELECT = {
   body: true,
   authType: true,
   expectedStatus: true,
+  assertions: true,
   createdAt: true,
   updatedAt: true,
   product: PRODUCT_REF,
@@ -111,6 +114,7 @@ export class ApiTestingService {
           authType: dto.authType,
           authConfig,
           expectedStatus: dto.expectedStatus,
+          assertions: this.toAssertionsJson(dto.assertions),
         },
         include: RELATION_INCLUDE,
       });
@@ -164,6 +168,7 @@ export class ApiTestingService {
           authType: dto.authType,
           authConfig,
           expectedStatus: dto.expectedStatus,
+          assertions: this.toAssertionsJson(dto.assertions),
         },
         include: RELATION_INCLUDE,
       });
@@ -234,6 +239,7 @@ export class ApiTestingService {
     let responseHeaders: Record<string, string> | null = null;
     let responseBody: string | null = null;
     let passed: boolean | null = null;
+    let assertionResults: AssertionResult[] | null = null;
     let errorMessage: string | null = null;
     let responseTimeMs: number;
 
@@ -254,13 +260,23 @@ export class ApiTestingService {
         rawBody.length > MAX_RESPONSE_BODY_LENGTH
           ? `${rawBody.slice(0, MAX_RESPONSE_BODY_LENGTH)}...(truncated)`
           : rawBody;
-      passed = request.expectedStatus == null ? null : statusCode === request.expectedStatus;
+      // Status check plus any extra checks saved on the request.
+      const outcome = evaluateAssertions(sanitizeAssertions(request.assertions), {
+        statusCode: response.status,
+        expectedStatus: request.expectedStatus,
+        responseTimeMs,
+        responseHeaders: Object.fromEntries(response.headers.entries()),
+        responseBody: rawBody,
+      });
+      passed = outcome.passed;
+      assertionResults = outcome.results.length > 0 ? outcome.results : null;
     } catch (error) {
       responseTimeMs = Date.now() - startedAt;
       statusCode = null;
       responseHeaders = null;
       responseBody = null;
       passed = null;
+      assertionResults = null;
       if (error instanceof Error && error.name === 'AbortError') {
         errorMessage = 'Request timed out after 15 seconds';
       } else if (error instanceof Error) {
@@ -280,9 +296,21 @@ export class ApiTestingService {
         responseHeaders: responseHeaders ?? Prisma.DbNull,
         responseBody,
         passed,
+        assertionResults: assertionResults
+          ? (assertionResults as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull,
         errorMessage,
       },
     });
+  }
+
+  // undefined = leave unchanged; null/empty = clear; otherwise the cleaned checks.
+  private toAssertionsJson(
+    raw: unknown,
+  ): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined {
+    if (raw === undefined) return undefined;
+    const clean = sanitizeAssertions(raw);
+    return clean ? (clean as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
   }
 
   private async assertProductInScope(productId: string, actorOrganizationId: string | null): Promise<void> {

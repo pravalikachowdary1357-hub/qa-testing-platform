@@ -25,7 +25,12 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { ProductDetailDialog } from '../product/ProductDetailDialog';
 import { executeApiTestRequest, fetchApiTestRequest } from '../../api/apiTesting';
 import { ApiError } from '../../api/client';
-import type { ApiTestExecution, ApiTestRequest } from '../../types/apiTesting';
+import type {
+  ApiAssertionResult,
+  ApiAssertions,
+  ApiTestExecution,
+  ApiTestRequest,
+} from '../../types/apiTesting';
 
 const MASK = '••••••••••••';
 
@@ -57,6 +62,53 @@ function KeyValueList({ record }: { record: Record<string, string> | null }) {
       {entries.map(([key, value]) => (
         <Typography key={key} variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
           {key}: {value}
+        </Typography>
+      ))}
+    </Stack>
+  );
+}
+
+// Plain-language lines describing the extra checks saved on a request.
+function describeAssertions(assertions: ApiAssertions | null | undefined): string[] {
+  if (!assertions) return [];
+  const lines: string[] = [];
+  if (assertions.maxResponseTimeMs != null) {
+    lines.push(`Response time at most ${assertions.maxResponseTimeMs} ms`);
+  }
+  if (assertions.bodyContains) lines.push(`Body contains "${assertions.bodyContains}"`);
+  (assertions.jsonChecks ?? []).forEach((check) =>
+    lines.push(
+      check.equals === ''
+        ? `JSON "${check.path}" exists`
+        : `JSON "${check.path}" equals "${check.equals}"`,
+    ),
+  );
+  (assertions.headerChecks ?? []).forEach((check) =>
+    lines.push(
+      check.contains === ''
+        ? `Header "${check.name}" exists`
+        : `Header "${check.name}" contains "${check.contains}"`,
+    ),
+  );
+  return lines;
+}
+
+function CheckResultsList({ results }: { results: ApiAssertionResult[] }) {
+  return (
+    <Stack spacing={0.5}>
+      {results.map((result, index) => (
+        <Typography key={index} variant="body2">
+          <Box
+            component="span"
+            sx={{ fontWeight: 700, color: result.passed ? 'success.main' : 'error.main', mr: 1 }}
+          >
+            {result.passed ? 'Pass' : 'Fail'}
+          </Box>
+          {result.check}
+          <Box component="span" sx={{ color: 'text.secondary' }}>
+            {' '}
+            — {result.detail}
+          </Box>
         </Typography>
       ))}
     </Stack>
@@ -195,6 +247,21 @@ export function ApiTestRequestDetailDialog({
               </Box>
             </Stack>
 
+            {describeAssertions(request.assertions).length > 0 && (
+              <Box>
+                <Typography variant="subtitle2" color="text.secondary">
+                  Extra Checks
+                </Typography>
+                <Stack spacing={0.25}>
+                  {describeAssertions(request.assertions).map((line, index) => (
+                    <Typography key={index} variant="body2">
+                      {line}
+                    </Typography>
+                  ))}
+                </Stack>
+              </Box>
+            )}
+
             {request.authType !== 'NONE' && (
               <Box>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -291,6 +358,15 @@ export function ApiTestRequestDetailDialog({
                   <Alert severity="error" sx={{ mb: 1 }}>
                     {lastResult.errorMessage}
                   </Alert>
+                )}
+
+                {lastResult.assertionResults && lastResult.assertionResults.length > 0 && (
+                  <Box sx={{ mb: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Checks
+                    </Typography>
+                    <CheckResultsList results={lastResult.assertionResults} />
+                  </Box>
                 )}
 
                 {lastResult.responseHeaders && Object.keys(lastResult.responseHeaders).length > 0 && (

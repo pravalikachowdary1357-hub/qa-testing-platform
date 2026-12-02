@@ -1,4 +1,6 @@
-import { Box, Drawer, List, Toolbar, Typography } from '@mui/material';
+import { Box, Divider, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography } from '@mui/material';
+import LogoutIcon from '@mui/icons-material/Logout';
+import { useNavigate } from 'react-router-dom';
 import { NavItem } from './NavItem';
 import { navItems } from '../../routes/routeConfig';
 import { useAuth } from '../../context/AuthContext';
@@ -34,7 +36,14 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, logout } = useAuth();
+  const navigate = useNavigate();
+  // Logout is available to every role, pinned to the bottom of the sidebar.
+  const handleLogout = async () => {
+    onClose();
+    await logout();
+    navigate('/login', { replace: true });
+  };
   // "Top Management" is a dashboard-only role: it sees the Dashboard and
   // nothing else in the menu (not even the Settings/Profile entry).
   const dashboardOnly = user?.roleName === 'Top Management';
@@ -81,6 +90,25 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           );
         })}
       </Box>
+      <Divider sx={{ borderColor: 'rgba(255,255,255,0.14)' }} />
+      <List disablePadding sx={{ px: 1, py: 1, flexShrink: 0 }}>
+        <ListItemButton
+          onClick={handleLogout}
+          aria-label="Log out"
+          sx={{
+            borderRadius: 1.5,
+            py: 0.75,
+            color: SIDEBAR.text,
+            '& .MuiListItemIcon-root': { color: SIDEBAR.text },
+            '&:hover': { bgcolor: SIDEBAR.hover },
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: 34 }}>
+            <LogoutIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Logout" slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 600 } } }} />
+        </ListItemButton>
+      </List>
     </Box>
   );
 

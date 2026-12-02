@@ -60,4 +60,10 @@ export class CreateApiTestRequestDto {
   @Min(100)
   @Max(599)
   expectedStatus?: number;
+
+  // Extra checks (response time, body text, JSON values, headers). Cleaned
+  // by sanitizeAssertions in the service; send null to clear them.
+  @IsOptional()
+  @IsObject()
+  assertions?: Record<string, unknown> | null;
 }
