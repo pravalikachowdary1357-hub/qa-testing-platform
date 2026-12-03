@@ -1,5 +1,7 @@
 import { Box, Divider, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography } from '@mui/material';
 import LogoutIcon from '@mui/icons-material/Logout';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
+import { isAIOn, setAIOn } from '../../ai/aiSwitch';
 import { useNavigate } from 'react-router-dom';
 import { NavItem } from './NavItem';
 import { navItems } from '../../routes/routeConfig';
@@ -92,6 +94,23 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.14)' }} />
       <List disablePadding sx={{ px: 1, py: 1, flexShrink: 0 }}>
+        <ListItemButton
+          data-testid="ai-toggle"
+          onClick={() => setAIOn(!isAIOn())}
+          aria-label="Turn AI assistance on or off"
+          sx={{
+            borderRadius: 1.5,
+            py: 0.75,
+            color: SIDEBAR.text,
+            '& .MuiListItemIcon-root': { color: SIDEBAR.text },
+            '&:hover': { bgcolor: SIDEBAR.hover },
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: 34 }}>
+            <SmartToyIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary={`AI assistance ${isAIOn() ? 'ON' : 'OFF'}`} slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 600 } } }} />
+        </ListItemButton>
         <ListItemButton
           onClick={handleLogout}
           aria-label="Log out"

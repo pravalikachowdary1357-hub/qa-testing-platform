@@ -4,6 +4,7 @@ import { Outlet } from 'react-router-dom';
 import { Header } from '../components/layout/Header';
 import { Sidebar, DRAWER_WIDTH } from '../components/layout/Sidebar';
 import { Breadcrumbs } from '../components/layout/Breadcrumbs';
+import { AIChat } from '../components/AIChat';
 
 export function MainLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -28,6 +29,7 @@ export function MainLayout() {
           <Outlet />
         </Box>
       </Box>
+      <AIChat />
     </Box>
   );
 }
