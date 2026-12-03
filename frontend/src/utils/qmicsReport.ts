@@ -1,5 +1,6 @@
 import { logExportEvent } from '../api/auditLog';
-import { createSheet, downloadXlsx, mergeCells, setCell } from './xlsx';
+import { createSheet, mergeCells, setCell } from './xlsx';
+import { downloadPdf } from './pdfReport';
 import type { CellStyle, CellValue } from './xlsx';
 import type { CsvColumn } from './csvExport';
 
@@ -47,7 +48,7 @@ function safeFilePart(text: string): string {
 
 export function reportFilename(prefix: string, header: ReportHeader): string {
   const stamp = new Date().toISOString().slice(0, 10);
-  return `${prefix}_${safeFilePart(header.projectName)}_${stamp}.xlsx`;
+  return `${prefix}_${safeFilePart(header.projectName)}_${stamp}.pdf`;
 }
 
 // ================================================================ Test Case
@@ -185,7 +186,7 @@ export function exportTestCaseReport(header: ReportHeader, rows: TestCaseReportR
   sheet.freezeRow = 12;
   sheet.printTitleRow = 12;
   const filename = reportFilename('Test_Case_Report', header);
-  downloadXlsx(filename, sheet);
+  downloadPdf(filename, sheet);
   auditExport(entityType, filename, rows.length);
 }
 
@@ -284,7 +285,7 @@ export function exportDefectReport(header: ReportHeader, rows: DefectReportRow[]
   sheet.freezeRow = 11;
   sheet.printTitleRow = 11;
   const filename = reportFilename('Defect_Report', header);
-  downloadXlsx(filename, sheet);
+  downloadPdf(filename, sheet);
   auditExport(entityType, filename, rows.length);
 }
 
@@ -363,7 +364,7 @@ export function exportListReport(header: ReportHeader, spec: ListReportSpec): vo
   sheet.freezeRow = 12;
   sheet.printTitleRow = 12;
   const filename = reportFilename(spec.filenamePrefix, header);
-  downloadXlsx(filename, sheet);
+  downloadPdf(filename, sheet);
   auditExport(spec.entityType, filename, spec.rows.length);
 }
 
