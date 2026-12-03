@@ -6,6 +6,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Collapse,
   InputAdornment,
   LinearProgress,
   Paper,
@@ -13,6 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CheckIcon from '@mui/icons-material/Check';
 import SearchIcon from '@mui/icons-material/Search';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -21,6 +23,8 @@ import { PageHeader } from '../components/common/PageHeader';
 import { fetchProductPipeline } from '../api/productPipeline';
 import type { ProductPipeline, ProductPipelineRow, StageState } from '../api/productPipeline';
 import { useProductContext } from '../context/ProductContext';
+import { isAIOn } from '../ai/aiSwitch';
+import { adviseStage, topPriorities } from '../ai/pipelineAdvisor';
 
 type Tone = 'default' | 'info' | 'success' | 'warning';
 
@@ -110,6 +114,8 @@ export function ProductPipelinePage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null); // null = overview
+  const [helpKey, setHelpKey] = useState<string | null>(null); // step whose AI help is open
+  const aiOn = isAIOn();
 
   useEffect(() => {
     fetchProductPipeline()
@@ -301,6 +307,45 @@ export function ProductPipelinePage() {
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>{selected.progressPct}%</Typography>
                   </Stack>
 
+                  {aiOn && (
+                    <Paper
+                      variant="outlined"
+                      sx={{ p: 1.5, mb: 2, borderColor: 'primary.main', bgcolor: 'action.hover' }}
+                    >
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
+                        <AutoAwesomeIcon sx={{ fontSize: 20, color: 'primary.main' }} />
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>AI suggestions: do this next</Typography>
+                      </Stack>
+                      {topPriorities(selected).length === 0 ? (
+                        <Typography variant="body2">
+                          Every step is complete for this product. Nothing left to do.
+                        </Typography>
+                      ) : (
+                        <Stack spacing={1}>
+                          {topPriorities(selected).map((p, i) => (
+                            <Box key={p.stage.key}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                {i + 1}. {p.stage.label}: {p.advice.headline}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {p.reason}
+                                {p.advice.who ? ` - Who: ${p.advice.who}` : ''}
+                              </Typography>
+                              <Box>
+                                <Button size="small" onClick={() => setHelpKey(p.stage.key)}>
+                                  Show how
+                                </Button>
+                                <Button size="small" onClick={() => openStage(selected, p.stage.key)}>
+                                  Open {p.stage.label}
+                                </Button>
+                              </Box>
+                            </Box>
+                          ))}
+                        </Stack>
+                      )}
+                    </Paper>
+                  )}
+
                   {PHASES.map((phase) => (
                     <Box key={phase.title} sx={{ mb: 2 }}>
                       <Typography variant="overline" color="text.secondary">{phase.title}</Typography>
@@ -311,9 +356,10 @@ export function ProductPipelinePage() {
                           const number = selected.stages.findIndex((x) => x.key === k) + 1;
                           const st = STATE_STYLE[s.state];
                           const last = idx === phase.keys.length - 1;
+                          const advice = aiOn && s.state !== 'DONE' && s.state !== 'NOT_SUPPORTED' ? adviseStage(s) : null;
                           return (
+                            <Box key={k}>
                             <Stack
-                              key={k}
                               direction="row"
                               spacing={1.5}
                               onClick={() => openStage(selected, k)}
@@ -346,8 +392,36 @@ export function ProductPipelinePage() {
                                 <Typography variant="caption" color="text.secondary">{s.summary}</Typography>
                               </Box>
                               <Chip size="small" label={st.label} color={st.color} variant={s.state === 'NOT_STARTED' || s.state === 'NOT_SUPPORTED' ? 'outlined' : 'filled'} />
+                              {advice && (
+                                <Button
+                                  size="small"
+                                  startIcon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setHelpKey(helpKey === k ? null : k);
+                                  }}
+                                >
+                                  How?
+                                </Button>
+                              )}
                               <OpenInNewIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
                             </Stack>
+                            {advice && (
+                              <Collapse in={helpKey === k} unmountOnExit>
+                                <Box sx={{ ml: 6, mr: 1, mb: 1, p: 1.25, borderRadius: 1, bgcolor: 'action.hover' }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{advice.headline}</Typography>
+                                  {advice.who && (
+                                    <Typography variant="caption" color="text.secondary">Who: {advice.who}</Typography>
+                                  )}
+                                  <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                                    {advice.steps.map((line) => (
+                                      <Typography key={line} component="li" variant="body2">{line}</Typography>
+                                    ))}
+                                  </Box>
+                                </Box>
+                              </Collapse>
+                            )}
+                            </Box>
                           );
                         })}
                       </Box>
