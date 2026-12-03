@@ -64,7 +64,7 @@ export function ProductPipelinePage() {
               {data.products.map((p) => (
                 <TableRow key={p.productId} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={600}>{p.name}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.name}</Typography>
                     {p.productKey && <Typography variant="caption" color="text.secondary">{p.productKey}</Typography>}
                   </TableCell>
                   <TableCell>{p.currentStep}</TableCell>

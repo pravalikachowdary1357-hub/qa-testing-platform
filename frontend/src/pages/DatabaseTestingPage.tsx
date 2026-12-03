@@ -244,7 +244,7 @@ export function DatabaseTestingPage() {
               {tests.map((t) => (
                 <TableRow key={t.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={600}>{t.name}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{t.name}</Typography>
                     {t.description && <Typography variant="caption" color="text.secondary">{t.description}</Typography>}
                   </TableCell>
                   <TableCell>{t.product.name}</TableCell>
