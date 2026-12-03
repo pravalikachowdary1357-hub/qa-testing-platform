@@ -14,6 +14,7 @@ export const FAILED_TEST_SOURCES = [
   'PERFORMANCE',
   'SECURITY',
   'API',
+  'DATABASE',
 ] as const;
 export type FailedTestSource = (typeof FAILED_TEST_SOURCES)[number];
 

@@ -500,6 +500,7 @@ model Product {
   defects          Defect[]
   apiTestRequests  ApiTestRequest[]
   performanceTests PerformanceTest[]
+  databaseTests    DatabaseTest[]
   securityTests    SecurityTest[]
   uatCycles        UatCycle[]
   releases         Release[]
@@ -792,6 +793,7 @@ model TestCase {
   defects        Defect[]
   automations    Automation[]
   securityTests  SecurityTest[]
+  databaseTests  DatabaseTest[]
 
   @@index([testScenarioId])
   @@index([releaseId])
@@ -845,6 +847,7 @@ model Environment {
   automations      Automation[]
   apiTestRequests  ApiTestRequest[]
   performanceTests PerformanceTest[]
+  databaseTests    DatabaseTest[]
   securityTests    SecurityTest[]
   uatExecutions    UatExecution[]
   releases         Release[]
@@ -1219,6 +1222,7 @@ model Release {
   automations      Automation[]
   apiTestRequests  ApiTestRequest[]
   performanceTests PerformanceTest[]
+  databaseTests    DatabaseTest[]
   securityTests    SecurityTest[]
   uatCycles        UatCycle[]
   sprints          Sprint[]
@@ -1491,4 +1495,66 @@ model Notification {
   @@index([userId, readAt])
   @@index([createdAt])
   @@map("notifications")
+}
+
+enum DatabaseAssertionType {
+  ROW_COUNT_EQUALS
+  ROW_COUNT_AT_LEAST
+  ROW_COUNT_AT_MOST
+  FIRST_VALUE_EQUALS
+}
+
+enum DatabaseRunStatus {
+  PASSED
+  FAILED
+  ERROR
+}
+
+// A read-only SQL check against a database an administrator has configured on
+// the server (env var DB_TEST_<connectionKey>_URL). No credentials are stored.
+model DatabaseTest {
+  id             String                @id @default(uuid())
+  productId      String                @map("product_id")
+  environmentId  String?               @map("environment_id")
+  releaseId      String?               @map("release_id")
+  testCaseId     String?               @map("test_case_id")
+  name           String
+  description    String?
+  connectionKey  String                @map("connection_key")
+  query          String
+  assertionType  DatabaseAssertionType @map("assertion_type")
+  expectedValue  String?               @map("expected_value")
+  lastRunStatus  DatabaseRunStatus?    @map("last_run_status")
+  lastRunAt      DateTime?             @map("last_run_at")
+  lastRunMessage String?               @map("last_run_message")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  product     Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  environment Environment?        @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+  release     Release?            @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  testCase    TestCase?           @relation(fields: [testCaseId], references: [id], onDelete: SetNull)
+  runs        DatabaseTestRun[]
+
+  @@index([productId])
+  @@index([environmentId])
+  @@index([releaseId])
+  @@index([testCaseId])
+  @@map("database_tests")
+}
+
+model DatabaseTestRun {
+  id             String            @id @default(uuid())
+  databaseTestId String            @map("database_test_id")
+  status         DatabaseRunStatus
+  startedAt      DateTime          @map("started_at")
+  finishedAt     DateTime?         @map("finished_at")
+  durationMs     Int?              @map("duration_ms")
+  rowCount       Int?              @map("row_count")
+  message        String?
+
+  databaseTest DatabaseTest @relation(fields: [databaseTestId], references: [id], onDelete: Cascade)
+
+  @@index([databaseTestId])
+  @@map("database_test_runs")
 }

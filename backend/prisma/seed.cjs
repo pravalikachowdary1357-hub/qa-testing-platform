@@ -77,6 +77,7 @@ const MODULES = {
   api_testing: ['read', 'write', 'execute', 'manage'],
   performance_testing: ['read', 'write', 'execute', 'manage'],
   security_testing: ['read', 'write', 'execute', 'manage'],
+  database_testing: ['read', 'write', 'execute', 'manage'],
   uat: ['read', 'write', 'execute', 'approve', 'manage'],
   traceability: ['read'],
   release_quality: ['read', 'write', 'approve', 'manage'],
@@ -184,6 +185,7 @@ const ROLE_GRANTS = {
     ...keys('api_testing', 'read', 'write', 'manage'),
     ...keys('performance_testing', 'read', 'write', 'manage'),
     ...keys('security_testing', 'read', 'write', 'manage'),
+    ...allKeys('database_testing'),
     ...keys('uat', 'read', 'write', 'approve', 'manage'),
     ...allKeys('release_quality'),
     ...keys('traceability', 'read'),
@@ -212,6 +214,7 @@ const ROLE_GRANTS = {
     ...allKeys('environments'),
     ...allKeys('test_executions'),
     ...allKeys('defects'),
+    ...keys('database_testing', 'read'),
     ...keys('uat', 'read'),
     ...keys('release_quality', 'read'),
     ...keys('traceability', 'read'),
@@ -239,6 +242,7 @@ const ROLE_GRANTS = {
     ...keys('api_testing', 'read', 'write', 'execute'),
     ...keys('performance_testing', 'read', 'write', 'execute'),
     ...keys('security_testing', 'read', 'write', 'execute'),
+    ...keys('database_testing', 'read', 'write', 'execute'),
     ...keys('uat', 'read', 'execute'),
     ...keys('release_quality', 'read'),
     ...keys('reports', 'read'),
@@ -281,7 +285,16 @@ const ROLE_GRANTS = {
   // keys (database_testing:read/write/execute/manage) are documented
   // separately, NOT added here, since nothing in the schema exists yet for
   // them to gate.
-  'Database Test Engineer': [],
+  'Database Test Engineer': [
+    ...keys('requirements', 'read'),
+    ...keys('test_scenarios', 'read'),
+    ...keys('test_cases', 'read'),
+    ...keys('environments', 'read'),
+    ...keys('test_executions', 'read'),
+    ...keys('defects', 'read', 'write'),
+    ...keys('database_testing', 'read', 'write', 'execute'),
+    ...keys('reports', 'read'),
+  ],
 
   // Investigates and fixes defects (root cause, corrective action,
   // ready-for-retest -- all just defect record updates); views
@@ -333,6 +346,7 @@ const ROLE_GRANTS = {
     ...keys('requirements', 'read', 'write', 'manage', 'approve'),
     ...allKeys('product_documents'),
     ...keys('defects', 'read'),
+    ...keys('database_testing', 'read'),
     ...keys('uat', 'read', 'approve', 'manage'),
     ...allKeys('release_quality'),
     ...keys('traceability', 'read'),
@@ -352,7 +366,7 @@ const ROLE_DESCRIPTIONS = {
   'Test Lead': 'Day-to-day testing management: test plans, scenarios, cases, data, environments, execution, and defects.',
   'Tester': 'Creates/executes test cases, records evidence, raises and updates defects, executes UAT, and performs assigned specialized testing (automation, API, performance, security).',
   'Automation Engineer': 'Owns test automation: develops/maintains automation frameworks, scripts, and repositories; executes automated regression; analyzes failures. Read-only on manual test cases/scenarios/execution history.',
-  'Database Test Engineer': 'Reserved for a future database-testing capability (schema validation, data integrity, ETL, stored procedures). No TestSphere module exists for this yet, so this role currently has no granted permissions.',
+  'Database Test Engineer': 'Writes and runs read-only SQL checks (data integrity, row counts, reconciliation) against configured databases and records pass/fail.',
   Developer: 'Investigates and fixes defects (root cause, corrective action, ready-for-retest); views requirements, test results, UAT, and release status.',
   'UAT Coordinator': 'Coordinates and executes User Acceptance Testing: prepares UAT test cases, manages UAT execution, records business-user feedback. Does not hold final UAT approval authority.',
   'Product Owner': 'Business acceptance and release decision authority: owns requirements, approves UAT results, and approves release readiness. Does not execute UAT directly.',

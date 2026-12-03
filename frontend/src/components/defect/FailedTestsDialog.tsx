@@ -32,6 +32,7 @@ const SOURCE_LABELS: Record<FailedTestSource, string> = {
   PERFORMANCE: 'Performance',
   SECURITY: 'Security',
   API: 'API',
+  DATABASE: 'Database',
 };
 
 const SEVERITY_COLORS: Record<string, ChipProps['color']> = {

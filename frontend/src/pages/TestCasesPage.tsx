@@ -26,6 +26,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import GavelIcon from '@mui/icons-material/Gavel';
+import SendIcon from '@mui/icons-material/Send';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatusChip } from '../components/common/StatusChip';
 import { ImportExportToolbar } from '../components/common/ImportExportToolbar';
@@ -115,6 +116,7 @@ export function TestCasesPage() {
   const [importResult, setImportResult] = useState<ImportResultSummary | null>(null);
   const { hasPermission } = useAuth();
   const canApprove = hasPermission('test_cases:approve');
+  const canWrite = hasPermission('test_cases:write');
   const [reviewingTestCase, setReviewingTestCase] = useState<ApiTestCase | null>(null);
 
   const loadTestCases = () => {
@@ -218,6 +220,16 @@ export function TestCasesPage() {
     await updateTestCase(editingTestCase.id, data);
     await loadTestCases();
     setSnackbar({ message: 'Test case updated.', severity: 'success' });
+  };
+
+  const handleSubmitForReview = async (testCase: ApiTestCase) => {
+    try {
+      await updateTestCase(testCase.id, { status: 'READY' });
+      await loadTestCases();
+      setSnackbar({ message: 'Submitted for review. The Test Manager has been notified.', severity: 'success' });
+    } catch (err) {
+      setSnackbar({ message: err instanceof Error ? err.message : 'Could not submit for review.', severity: 'error' });
+    }
   };
 
   const handleReview = async (
@@ -466,6 +478,18 @@ export function TestCasesPage() {
                   </TableCell>
                   <TableCell>{new Date(testCase.createdAt).toLocaleDateString()}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    {canWrite && testCase.status === 'DRAFT' && (
+                      <Tooltip title="Submit for review">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          aria-label={`Submit ${testCase.title} for review`}
+                          onClick={() => handleSubmitForReview(testCase)}
+                        >
+                          <SendIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {canApprove && testCase.status === 'READY' && (
                       <Tooltip title="Review (approve / return / reject)">
                         <IconButton

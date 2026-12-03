@@ -19,6 +19,8 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import SettingsIcon from '@mui/icons-material/Settings';
+import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
+import TableChartIcon from '@mui/icons-material/TableChart';
 
 import { DashboardPage } from '../pages/DashboardPage';
 import { OrganizationsPage } from '../pages/OrganizationsPage';
@@ -37,6 +39,8 @@ import { PerformanceTestingPage } from '../pages/PerformanceTestingPage';
 import { SecurityTestingPage } from '../pages/SecurityTestingPage';
 import { UatPage } from '../pages/UatPage';
 import { TraceabilityPage } from '../pages/TraceabilityPage';
+import { ProductPipelinePage } from '../pages/ProductPipelinePage';
+import { DatabaseTestingPage } from '../pages/DatabaseTestingPage';
 import { ReleaseQualityPage } from '../pages/ReleaseQualityPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { AiPage } from '../pages/AiPage';
@@ -147,11 +151,25 @@ export const navItems: NavItemConfig[] = [
     permission: 'security_testing:read',
   },
   {
+    path: '/database-testing',
+    label: 'Database Testing',
+    icon: TableChartIcon,
+    element: <DatabaseTestingPage />,
+    permission: 'database_testing:read',
+  },
+  {
     path: '/uat',
     label: 'UAT',
     icon: HowToRegIcon,
     element: <UatPage />,
     permission: 'uat:read',
+  },
+  {
+    path: '/product-pipeline',
+    label: 'Product Pipeline',
+    icon: ViewKanbanIcon,
+    element: <ProductPipelinePage />,
+    permission: 'traceability:read',
   },
   {
     path: '/traceability',

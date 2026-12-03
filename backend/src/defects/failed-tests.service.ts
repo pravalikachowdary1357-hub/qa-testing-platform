@@ -116,6 +116,7 @@ export class FailedTestsService {
     if (can('performance_testing')) all.push(...(await this.fromPerformance(productId)));
     if (can('security_testing')) all.push(...(await this.fromSecurity(productId)));
     if (can('api_testing')) all.push(...(await this.fromApi(productId)));
+    if (can('database_testing')) all.push(...(await this.fromDatabase(productId)));
 
     const openStatuses = ALL_DEFECT_STATUSES.filter(
       (status) => DEFECT_STATUS_GROUP[status] !== 'closed',
@@ -299,6 +300,49 @@ export class FailedTestsService {
           ].join('\n'),
           expectedResult: expectedLines.join('\n'),
           actualResult: actualLines.join('\n'),
+          severity: DefectSeverity.MAJOR,
+          priority: DefectPriority.MEDIUM,
+        },
+      };
+    });
+  }
+
+  // Database tests: one defect per test whose last run FAILED or ERRORED.
+  private async fromDatabase(productId: string): Promise<Candidate[]> {
+    const rows = await this.prisma.databaseTest.findMany({
+      where: { productId, lastRunStatus: { in: ['FAILED', 'ERROR'] } },
+      take: MAX_CANDIDATES,
+    });
+    return rows.map((row) => {
+      const title = `Database test failed: ${row.name}`;
+      const when = row.lastRunAt ?? row.updatedAt;
+      const actual = row.lastRunMessage ?? 'The last database check failed.';
+      return {
+        key: `DATABASE:${row.id}`,
+        source: 'DATABASE' as const,
+        sourceId: row.id,
+        title,
+        detail: short(actual),
+        severity: DefectSeverity.MAJOR,
+        occurredAt: when,
+        alreadyOpen: false,
+        // The SQL text and connection are deliberately not copied into the defect.
+        draft: {
+          productId,
+          environmentId: row.environmentId ?? undefined,
+          releaseId: row.releaseId ?? undefined,
+          title,
+          description: [
+            'Created automatically from a failed database test in TestSphere.',
+            `Test: ${row.name}`,
+            `Run time: ${when.toISOString()}`,
+          ].join('\n'),
+          stepsToReproduce: [
+            `1. Open Database Testing and run "${row.name}".`,
+            '2. Compare the result with the expected value.',
+          ].join('\n'),
+          expectedResult: `Assertion ${row.assertionType.replace(/_/g, ' ').toLowerCase()}${row.expectedValue ? `: ${row.expectedValue}` : ''}`,
+          actualResult: actual,
           severity: DefectSeverity.MAJOR,
           priority: DefectPriority.MEDIUM,
         },

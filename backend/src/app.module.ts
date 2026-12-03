@@ -25,6 +25,8 @@ import { PerformanceTestingModule } from './performance-testing/performance-test
 import { SecurityTestingModule } from './security-testing/security-testing.module';
 import { UatModule } from './uat/uat.module';
 import { TraceabilityModule } from './traceability/traceability.module';
+import { ProductPipelineModule } from './product-pipeline/product-pipeline.module';
+import { DatabaseTestingModule } from './database-testing/database-testing.module';
 import { ReleaseQualityModule } from './release-quality/release-quality.module';
 import { SprintsModule } from './sprints/sprints.module';
 import { BuildsModule } from './builds/builds.module';
@@ -75,6 +77,8 @@ import { TestTemplatesModule } from './test-templates/test-templates.module';
     SecurityTestingModule,
     UatModule,
     TraceabilityModule,
+    ProductPipelineModule,
+    DatabaseTestingModule,
     ReleaseQualityModule,
     SprintsModule,
     BuildsModule,

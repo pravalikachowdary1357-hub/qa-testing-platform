@@ -37,7 +37,7 @@ export function importDefects(productId: string, file: File): Promise<ImportResu
 
 // ---- Create defects from failed tests (all test types) ----
 
-export type FailedTestSource = 'TEST_EXECUTION' | 'AUTOMATION' | 'PERFORMANCE' | 'SECURITY' | 'API';
+export type FailedTestSource = 'TEST_EXECUTION' | 'AUTOMATION' | 'PERFORMANCE' | 'SECURITY' | 'API' | 'DATABASE';
 
 export interface FailedTestCandidate {
   key: string;
