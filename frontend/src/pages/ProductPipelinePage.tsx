@@ -1,34 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Box,
-  Card,
-  CardContent,
+  Button,
   Chip,
   CircularProgress,
-  Divider,
+  InputAdornment,
   LinearProgress,
+  Paper,
   Stack,
-  ToggleButton,
-  ToggleButtonGroup,
-  Tooltip,
+  TextField,
   Typography,
 } from '@mui/material';
+import CheckIcon from '@mui/icons-material/Check';
+import SearchIcon from '@mui/icons-material/Search';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/common/PageHeader';
 import { fetchProductPipeline } from '../api/productPipeline';
-import type { PipelineStage, ProductPipeline, ProductPipelineRow, StageState } from '../api/productPipeline';
+import type { ProductPipeline, ProductPipelineRow, StageState } from '../api/productPipeline';
 import { useProductContext } from '../context/ProductContext';
 
-const STATE_STYLE: Record<StageState, { label: string; color: 'default' | 'info' | 'success' | 'warning' }> = {
-  NOT_STARTED: { label: 'Not started', color: 'default' },
-  IN_PROGRESS: { label: 'In progress', color: 'info' },
-  DONE: { label: 'Done', color: 'success' },
-  ATTENTION: { label: 'Needs attention', color: 'warning' },
-  NOT_SUPPORTED: { label: 'N/A', color: 'default' },
+type Tone = 'default' | 'info' | 'success' | 'warning';
+
+const STATE_STYLE: Record<StageState, { label: string; color: Tone; main: string }> = {
+  NOT_STARTED: { label: 'Not started', color: 'default', main: 'text.disabled' },
+  IN_PROGRESS: { label: 'In progress', color: 'info', main: 'info.main' },
+  DONE: { label: 'Done', color: 'success', main: 'success.main' },
+  ATTENTION: { label: 'Needs attention', color: 'warning', main: 'warning.main' },
+  NOT_SUPPORTED: { label: 'N/A', color: 'default', main: 'text.disabled' },
 };
 
-// Where each stage's work lives. Clicking a stage opens that page for the product.
+// Where each step's work lives. "Open" takes you there with the product selected.
 const STAGE_ROUTE: Record<string, string> = {
   requirements: '/requirements',
   plan: '/test-planning',
@@ -44,38 +48,59 @@ const STAGE_ROUTE: Record<string, string> = {
   release: '/release-quality',
 };
 
-const GROUPS: { title: string; keys: string[] }[] = [
+const PHASES: { title: string; keys: string[] }[] = [
   { title: 'Plan', keys: ['requirements', 'plan', 'cases'] },
   { title: 'Test', keys: ['manual', 'api', 'automation', 'performance', 'security', 'database', 'defects'] },
   { title: 'Release', keys: ['uat', 'release'] },
 ];
 
-type Filter = 'ALL' | 'ATTENTION' | 'ACTIVE' | 'COMPLETE';
+const isComplete = (p: ProductPipelineRow) => p.stages.every((s) => s.state === 'DONE' || s.state === 'NOT_SUPPORTED');
+const hasAttention = (p: ProductPipelineRow) => p.stages.some((s) => s.state === 'ATTENTION');
+const hasActivity = (p: ProductPipelineRow) => p.stages.some((s) => s.state !== 'NOT_STARTED' && s.state !== 'NOT_SUPPORTED');
 
-function isComplete(p: ProductPipelineRow): boolean {
-  return p.stages.every((s) => s.state === 'DONE' || s.state === 'NOT_SUPPORTED');
+// attention first, then active, then not started, then complete; progress breaks ties
+function rank(p: ProductPipelineRow): number {
+  if (isComplete(p)) return 3;
+  if (hasAttention(p)) return 0;
+  if (hasActivity(p)) return 1;
+  return 2;
 }
 
-function attentionStages(p: ProductPipelineRow): PipelineStage[] {
-  return p.stages.filter((s) => s.state === 'ATTENTION');
-}
-
-function statusLine(p: ProductPipelineRow): { text: string; color: 'success' | 'warning' | 'info' | 'default' } {
-  if (isComplete(p)) return { text: 'All steps complete', color: 'success' };
-  const att = attentionStages(p);
-  if (att.length > 0) {
-    return { text: `${att.length} step${att.length > 1 ? 's' : ''} need attention`, color: 'warning' };
+function badge(p: ProductPipelineRow): { text: string; color: Tone } {
+  if (isComplete(p)) return { text: 'Complete', color: 'success' };
+  if (hasAttention(p)) {
+    const first = p.stages.find((s) => s.state === 'ATTENTION');
+    return { text: `${first?.label ?? 'Step'} - needs attention`, color: 'warning' };
   }
-  const active = p.stages.some((s) => s.state === 'IN_PROGRESS' || s.state === 'DONE');
-  return active ? { text: `In progress: ${p.currentStep}`, color: 'info' } : { text: 'Not started', color: 'default' };
+  if (hasActivity(p)) return { text: p.currentStep, color: 'info' };
+  return { text: 'Not started', color: 'default' };
 }
 
-function nextAction(p: ProductPipelineRow): string | null {
-  if (isComplete(p)) return null;
-  const att = attentionStages(p)[0];
-  if (att) return `Next: ${att.label} - ${att.summary}`;
-  const next = p.stages.find((s) => s.state === 'IN_PROGRESS') ?? p.stages.find((s) => s.state === 'NOT_STARTED');
-  return next ? `Next: ${next.label} - ${next.summary}` : null;
+function StepCircle({ n, state }: { n: number; state: StageState }) {
+  const st = STATE_STYLE[state];
+  const filled = state === 'DONE';
+  return (
+    <Box
+      sx={{
+        width: 34,
+        height: 34,
+        borderRadius: '50%',
+        border: 2,
+        borderColor: st.main,
+        bgcolor: filled ? st.main : 'background.paper',
+        color: filled ? 'common.white' : st.main,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontWeight: 700,
+        fontSize: 14,
+        flexShrink: 0,
+        zIndex: 1,
+      }}
+    >
+      {filled ? <CheckIcon sx={{ fontSize: 20 }} /> : n}
+    </Box>
+  );
 }
 
 export function ProductPipelinePage() {
@@ -83,7 +108,8 @@ export function ProductPipelinePage() {
   const { products, setCurrentProduct } = useProductContext();
   const [data, setData] = useState<ProductPipeline | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('ALL');
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null); // null = overview
 
   useEffect(() => {
     fetchProductPipeline()
@@ -91,29 +117,45 @@ export function ProductPipelinePage() {
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load pipeline'));
   }, []);
 
-  const counts = useMemo(() => {
-    const list = data?.products ?? [];
-    return {
-      ALL: list.length,
-      ATTENTION: list.filter((p) => !isComplete(p) && attentionStages(p).length > 0).length,
-      ACTIVE: list.filter((p) => !isComplete(p) && attentionStages(p).length === 0).length,
-      COMPLETE: list.filter(isComplete).length,
-    };
-  }, [data]);
+  const sorted = useMemo(
+    () => [...(data?.products ?? [])].sort((a, b) => rank(a) - rank(b) || b.progressPct - a.progressPct || a.name.localeCompare(b.name)),
+    [data],
+  );
 
   const visible = useMemo(() => {
-    const list = data?.products ?? [];
-    switch (filter) {
-      case 'ATTENTION':
-        return list.filter((p) => !isComplete(p) && attentionStages(p).length > 0);
-      case 'ACTIVE':
-        return list.filter((p) => !isComplete(p) && attentionStages(p).length === 0);
-      case 'COMPLETE':
-        return list.filter(isComplete);
-      default:
-        return list;
-    }
-  }, [data, filter]);
+    const q = search.trim().toLowerCase();
+    return q ? sorted.filter((p) => p.name.toLowerCase().includes(q) || (p.productKey ?? '').toLowerCase().includes(q)) : sorted;
+  }, [sorted, search]);
+
+  const selected = sorted.find((p) => p.productId === selectedId) ?? null;
+
+  const totals = useMemo(
+    () => ({
+      all: sorted.length,
+      attention: sorted.filter((p) => !isComplete(p) && hasAttention(p)).length,
+      active: sorted.filter((p) => !isComplete(p) && !hasAttention(p) && hasActivity(p)).length,
+      notStarted: sorted.filter((p) => !isComplete(p) && !hasActivity(p)).length,
+      complete: sorted.filter(isComplete).length,
+    }),
+    [sorted],
+  );
+
+  // For the overview: per step, how many products are in each state
+  const stageOverview = useMemo(() => {
+    const labels = data?.stageLabels ?? [];
+    return labels.map((label, i) => {
+      const counts: Record<StageState, number> = { NOT_STARTED: 0, IN_PROGRESS: 0, DONE: 0, ATTENTION: 0, NOT_SUPPORTED: 0 };
+      let key = '';
+      for (const p of sorted) {
+        const s = p.stages[i];
+        if (s) {
+          counts[s.state] += 1;
+          key = s.key;
+        }
+      }
+      return { label, key, counts };
+    });
+  }, [data, sorted]);
 
   const openStage = (p: ProductPipelineRow, stageKey: string) => {
     const target = products.find((x) => x.id === p.productId);
@@ -121,105 +163,201 @@ export function ProductPipelinePage() {
     navigate(STAGE_ROUTE[stageKey] ?? '/');
   };
 
+  const tiles: { label: string; value: number; color: string }[] = [
+    { label: 'Products', value: totals.all, color: 'primary.main' },
+    { label: 'Needs attention', value: totals.attention, color: 'warning.main' },
+    { label: 'In progress', value: totals.active, color: 'info.main' },
+    { label: 'Not started', value: totals.notStarted, color: 'text.secondary' },
+    { label: 'Complete', value: totals.complete, color: 'success.main' },
+  ];
+
   return (
     <Box>
       <PageHeader
         title="Product Pipeline"
-        subtitle="Every product at a glance: what is done, what needs attention, and what to do next. Click any step to open its work."
+        subtitle="Every product moves through the same 12 steps, from requirements to release. Pick a product to see exactly where it stands."
       />
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {!data && !error && <CircularProgress />}
       {data && data.products.length === 0 && <Alert severity="info">No products yet.</Alert>}
+
       {data && data.products.length > 0 && (
         <>
-          <Stack direction="row" spacing={2} sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1, alignItems: 'center' }}>
-            <ToggleButtonGroup
-              size="small"
-              exclusive
-              value={filter}
-              onChange={(_, v: Filter | null) => v && setFilter(v)}
-            >
-              <ToggleButton value="ALL">All ({counts.ALL})</ToggleButton>
-              <ToggleButton value="ATTENTION">Needs attention ({counts.ATTENTION})</ToggleButton>
-              <ToggleButton value="ACTIVE">In progress ({counts.ACTIVE})</ToggleButton>
-              <ToggleButton value="COMPLETE">Complete ({counts.COMPLETE})</ToggleButton>
-            </ToggleButtonGroup>
-            <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-              {(['DONE', 'IN_PROGRESS', 'ATTENTION', 'NOT_STARTED'] as StageState[]).map((s) => (
-                <Chip
-                  key={s}
-                  size="small"
-                  label={STATE_STYLE[s].label}
-                  color={STATE_STYLE[s].color}
-                  variant={s === 'NOT_STARTED' ? 'outlined' : 'filled'}
-                />
-              ))}
-            </Stack>
-          </Stack>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(5, 1fr)' }, gap: 1.5, mb: 2 }}>
+            {tiles.map((t) => (
+              <Paper key={t.label} variant="outlined" sx={{ p: 1.5 }}>
+                <Typography variant="caption" color="text.secondary">{t.label}</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 700, color: t.color }}>{t.value}</Typography>
+              </Paper>
+            ))}
+          </Box>
 
-          {visible.length === 0 && <Alert severity="info">No products match this filter.</Alert>}
-
-          <Stack spacing={2}>
-            {visible.map((p) => {
-              const line = statusLine(p);
-              const next = nextAction(p);
-              return (
-                <Card key={p.productId} variant="outlined">
-                  <CardContent>
-                    <Stack
-                      direction="row"
-                      spacing={2}
-                      sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 1 }}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 380px) 1fr' }, gap: 2, alignItems: 'start' }}>
+            {/* LEFT: product list */}
+            <Paper variant="outlined" sx={{ p: 1.5 }}>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder="Search products..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
+                    ),
+                  },
+                }}
+              />
+              <Button
+                fullWidth
+                size="small"
+                variant={selected ? 'text' : 'contained'}
+                onClick={() => setSelectedId(null)}
+                sx={{ mt: 1 }}
+              >
+                Overview of all products
+              </Button>
+              <Stack spacing={0.5} sx={{ mt: 1, maxHeight: { md: 640 }, overflowY: 'auto' }}>
+                {visible.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>No products match.</Typography>}
+                {visible.map((p) => {
+                  const b = badge(p);
+                  const active = p.productId === selectedId;
+                  return (
+                    <Box
+                      key={p.productId}
+                      onClick={() => setSelectedId(p.productId)}
+                      sx={{
+                        p: 1,
+                        borderRadius: 1,
+                        cursor: 'pointer',
+                        border: 1,
+                        borderColor: active ? 'primary.main' : 'transparent',
+                        bgcolor: active ? 'action.selected' : 'transparent',
+                        '&:hover': { bgcolor: 'action.hover' },
+                      }}
                     >
-                      <Box>
-                        <Typography variant="h6" sx={{ fontWeight: 700 }}>{p.name}</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {p.productKey ?? 'No key'} - {p.status}
-                        </Typography>
-                      </Box>
-                      <Chip label={line.text} color={line.color} variant={line.color === 'default' ? 'outlined' : 'filled'} />
-                    </Stack>
-
-                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mt: 1.5 }}>
-                      <LinearProgress variant="determinate" value={p.progressPct} sx={{ flex: 1, height: 8, borderRadius: 4 }} />
-                      <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 40 }}>{p.progressPct}%</Typography>
-                    </Stack>
-                    {next && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{next}</Typography>
-                    )}
-
-                    <Divider sx={{ my: 1.5 }} />
-
-                    <Stack spacing={1.25}>
-                      {GROUPS.map((g) => (
-                        <Box key={g.title}>
-                          <Typography variant="overline" color="text.secondary">{g.title}</Typography>
-                          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-                            {g.keys.map((k) => {
-                              const s = p.stages.find((x) => x.key === k);
-                              if (!s) return null;
-                              const st = STATE_STYLE[s.state];
-                              return (
-                                <Tooltip key={k} title={`${s.summary} - click to open`}>
-                                  <Chip
-                                    clickable
-                                    onClick={() => openStage(p, k)}
-                                    label={`${s.label}: ${st.label}`}
-                                    color={st.color}
-                                    variant={s.state === 'NOT_STARTED' || s.state === 'NOT_SUPPORTED' ? 'outlined' : 'filled'}
-                                  />
-                                </Tooltip>
-                              );
-                            })}
+                      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+                        <Avatar sx={{ width: 34, height: 34, fontSize: 15, bgcolor: 'primary.main' }}>{p.name.charAt(0).toUpperCase()}</Avatar>
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{p.name}</Typography>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mt: 0.25 }}>
+                            <Chip size="small" label={b.text} color={b.color} variant={b.color === 'default' ? 'outlined' : 'filled'} sx={{ maxWidth: 190 }} />
+                            <Typography variant="caption" color="text.secondary">{p.progressPct}%</Typography>
                           </Stack>
                         </Box>
-                      ))}
-                    </Stack>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </Stack>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            </Paper>
+
+            {/* RIGHT: tracker */}
+            <Paper variant="outlined" sx={{ p: { xs: 1.5, md: 2.5 } }}>
+              {!selected && (
+                <>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>Pipeline overview</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    How many products are in each state at every step. Pick a product on the left to drill in.
+                  </Typography>
+                  <Stack spacing={1}>
+                    {stageOverview.map((s, i) => (
+                      <Stack
+                        key={s.label}
+                        direction="row"
+                        spacing={1.5}
+                        sx={{ alignItems: 'center', p: 1, borderRadius: 1, border: 1, borderColor: 'divider' }}
+                      >
+                        <StepCircle n={i + 1} state={s.counts.ATTENTION > 0 ? 'ATTENTION' : s.counts.IN_PROGRESS > 0 ? 'IN_PROGRESS' : s.counts.DONE > 0 ? 'DONE' : 'NOT_STARTED'} />
+                        <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{s.label}</Typography>
+                        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, justifyContent: 'flex-end' }}>
+                          {(['DONE', 'IN_PROGRESS', 'ATTENTION'] as StageState[]).map((st) =>
+                            s.counts[st] > 0 ? (
+                              <Chip key={st} size="small" color={STATE_STYLE[st].color} label={`${s.counts[st]} ${STATE_STYLE[st].label.toLowerCase()}`} />
+                            ) : null,
+                          )}
+                          <Chip size="small" variant="outlined" label={`${s.counts.NOT_STARTED} not started`} />
+                        </Stack>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </>
+              )}
+
+              {selected && (
+                <>
+                  <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 1 }}>
+                    <Box>
+                      <Typography variant="h6" sx={{ fontWeight: 700 }}>{selected.name}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {selected.productKey ?? 'No key'} - {selected.status} - Current step: {selected.currentStep}
+                      </Typography>
+                    </Box>
+                    <Chip label={badge(selected).text} color={badge(selected).color} variant={badge(selected).color === 'default' ? 'outlined' : 'filled'} />
+                  </Stack>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mt: 1.5, mb: 2 }}>
+                    <LinearProgress variant="determinate" value={selected.progressPct} sx={{ flex: 1, height: 8, borderRadius: 4 }} />
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{selected.progressPct}%</Typography>
+                  </Stack>
+
+                  {PHASES.map((phase) => (
+                    <Box key={phase.title} sx={{ mb: 2 }}>
+                      <Typography variant="overline" color="text.secondary">{phase.title}</Typography>
+                      <Box>
+                        {phase.keys.map((k, idx) => {
+                          const s = selected.stages.find((x) => x.key === k);
+                          if (!s) return null;
+                          const number = selected.stages.findIndex((x) => x.key === k) + 1;
+                          const st = STATE_STYLE[s.state];
+                          const last = idx === phase.keys.length - 1;
+                          return (
+                            <Stack
+                              key={k}
+                              direction="row"
+                              spacing={1.5}
+                              onClick={() => openStage(selected, k)}
+                              sx={{
+                                position: 'relative',
+                                alignItems: 'center',
+                                py: 0.9,
+                                px: 0.5,
+                                borderRadius: 1,
+                                cursor: 'pointer',
+                                '&:hover': { bgcolor: 'action.hover' },
+                                ...(last
+                                  ? {}
+                                  : {
+                                      '&::after': {
+                                        content: '""',
+                                        position: 'absolute',
+                                        left: 21,
+                                        top: 'calc(50% + 17px)',
+                                        height: 'calc(100% - 17px)',
+                                        width: 2,
+                                        bgcolor: 'divider',
+                                      },
+                                    }),
+                              }}
+                            >
+                              <StepCircle n={number} state={s.state} />
+                              <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.label}</Typography>
+                                <Typography variant="caption" color="text.secondary">{s.summary}</Typography>
+                              </Box>
+                              <Chip size="small" label={st.label} color={st.color} variant={s.state === 'NOT_STARTED' || s.state === 'NOT_SUPPORTED' ? 'outlined' : 'filled'} />
+                              <OpenInNewIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                            </Stack>
+                          );
+                        })}
+                      </Box>
+                    </Box>
+                  ))}
+                  <Typography variant="caption" color="text.secondary">Click any step to open its work for this product.</Typography>
+                </>
+              )}
+            </Paper>
+          </Box>
         </>
       )}
     </Box>
