@@ -20,6 +20,7 @@ export class WorkerGatewayController {
   @Post('claim')
   @HttpCode(200)
   async claim(@Body() dto: WorkerClaimDto) {
+    await this.executions.sweepIfDue();
     const job = await this.executions.queue.claim(dto.workerId, dto.types as ExecutionJobType[], LEASE_MS);
     if (!job) return { job: null };
     await this.executions.queue.appendSystemLog(job.id, 'INFO', `Claimed by ${dto.workerId} (attempt ${job.attempts}/${job.maxAttempts})`);

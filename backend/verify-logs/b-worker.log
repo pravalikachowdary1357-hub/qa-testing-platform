@@ -1,0 +1,5 @@
+
+> backend@0.0.1 start:worker
+> node scripts/start-worker.cjs
+
+[worker] worker-48d376cd polling http://127.0.0.1:3000 for API_TEST, LOAD_TEST

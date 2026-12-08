@@ -61,6 +61,7 @@ export class ExecutionService implements OnModuleInit, OnModuleDestroy {
   readonly queue: JobQueue;
   private timer: NodeJS.Timeout | null = null;
   private retentionTimer: NodeJS.Timeout | null = null;
+  private lastSweepAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -70,6 +71,22 @@ export class ExecutionService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditLogService,
   ) {
     this.queue = new JobQueue(sql);
+  }
+
+  /**
+   * Recovery check driven by worker polling, for hosts (e.g. serverless) where a background timer
+   * or frequent cron is not available. Runs at most once per minIntervalMs per process; never throws.
+   */
+  async sweepIfDue(minIntervalMs = SWEEP_INTERVAL_MS): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastSweepAt < minIntervalMs) return;
+    this.lastSweepAt = now;
+    try {
+      const r = await this.queue.sweep();
+      if (r.requeued + r.failed + r.timedOut + r.cancelled > 0) this.logger.log(`Sweep: ${JSON.stringify(r)}`);
+    } catch (e) {
+      this.logger.error(`Sweep failed: ${String(e)}`);
+    }
   }
 
   onModuleInit() {

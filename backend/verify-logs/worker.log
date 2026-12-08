@@ -1,0 +1,6 @@
+
+> backend@0.0.1 start:worker
+> node scripts/start-worker.cjs
+
+[worker] worker-64a9b412 polling http://127.0.0.1:3000 for API_TEST, LOAD_TEST, DATABASE_TEST, BROWSER_TEST
+[worker] Playwright loaded; browser checks are available.

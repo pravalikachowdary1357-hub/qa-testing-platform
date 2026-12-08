@@ -1,0 +1,29 @@
+WORKFLOW 2 PROGRESS (measured)
+Verification run: 111 of 111 checks passed (100%).
+
+Feature                                                           Checks    Code   Status
+Requirements -> Test Cases (existing platform, untouched)         24/24     yes    DONE
+Test Target Registration                                          2/2       yes    DONE
+Security Check (target policy, access rules, credential vault)    18/18     yes    DONE
+Run and Job Queue                                                 6/6       yes    DONE
+Worker execution: API tests                                       6/6       yes    DONE
+Worker execution: load tests                                      15/15     yes    DONE
+Worker execution: database tests                                  10/10     yes    DONE
+Worker execution: browser check (Playwright + screenshot)         6/6       yes    DONE
+URL discovery (same-site page finder)                             5/5       yes    DONE
+Logs and Evidence                                                 3/3       yes    DONE
+Execution Center: Retry and Cancel                                6/6       yes    DONE
+Defect Report from a failed run                                   8/8       yes    DONE
+Retesting (run again, latest result counts)                       2/2       yes    DONE
+UAT shows queued-run results                                      1/1       yes    DONE
+Release readiness uses queued-run results                         4/4       yes    DONE
+Evidence retention (automatic clean-up, off by default)           unit      yes    DONE
+S3 evidence storage                                               -         -      NOT DONE
+Safe production rollout                                           -         -      NOT DONE
+
+Done: 16 of 18 workflow parts = 88.9%
+Remaining: 2 part(s) = 11.1%
+  - S3 evidence storage (not built; needs a paid cloud storage account)
+  - Safe production rollout (waits for your go-ahead; checklist is in PRODUCTION-ROLLOUT-CHECKLIST.md)
+
+Note: "DONE" means built and verified on this computer. Nothing here is live in production until the rollout part is done.

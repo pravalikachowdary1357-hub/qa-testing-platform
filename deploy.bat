@@ -9,7 +9,7 @@ if "%MSG%"=="" set "MSG=Update TestSphere"
 
 echo.
 echo === Committing changes ===
-git add frontend/src backend/src backend/prisma
+git add frontend/src backend/src backend/prisma backend/scripts backend/package.json
 git diff --cached --quiet && (echo No code changes to commit.) || git commit -m "%MSG%"
 
 echo.
