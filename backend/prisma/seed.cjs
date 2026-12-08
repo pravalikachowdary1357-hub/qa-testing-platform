@@ -83,6 +83,11 @@ const MODULES = {
   release_quality: ['read', 'write', 'approve', 'manage'],
   reports: ['read'],
   ai: ['read', 'use', 'manage'],
+  // Execution platform (Phase 0/1). Mirrors migrations 20261204100300 / 20261204110300.
+  targets: ['read', 'write', 'manage'],
+  credentials: ['read', 'manage'],
+  executions: ['read', 'execute', 'manage'],
+  evidence: ['read'],
 };
 
 const ACTION_LABELS = {
@@ -168,6 +173,10 @@ const ROLE_GRANTS = {
   // been: leaving out just one lifecycle module for the broadest testing
   // role would be an inconsistent, almost certainly unintended gap.
   'Test Manager': [
+    ...keys('targets', 'read', 'write', 'manage'),
+    ...keys('credentials', 'read', 'manage'),
+    ...keys('executions', 'read', 'execute', 'manage'),
+    ...keys('evidence', 'read'),
     ...keys('requirements', 'read', 'write', 'approve'), // write: Test Manager may create/edit requirements (requested by user)
     ...allKeys('product_documents'),
     ...allKeys('products'), // same project/product access as System Administrator (requested by user)
@@ -203,6 +212,10 @@ const ROLE_GRANTS = {
   // both -- but is not their approval owner (Test Manager/Product Owner/UAT
   // Coordinator hold the write/execute/approve/manage grants there).
   'Test Lead': [
+    ...keys('targets', 'read', 'write'),
+    ...keys('credentials', 'read'),
+    ...keys('executions', 'read', 'execute'),
+    ...keys('evidence', 'read'),
     ...keys('requirements', 'read'),
     ...keys('product_documents', 'read'),
     // Approval of plans/cases stays with Test Manager (RACI: Accountable).
@@ -229,6 +242,9 @@ const ROLE_GRANTS = {
   // deletion authority stays with Test Manager or, for automation
   // specifically, the dedicated Automation Engineer role below).
   'Tester': [
+    ...keys('targets', 'read'),
+    ...keys('executions', 'read', 'execute'),
+    ...keys('evidence', 'read'),
     ...keys('requirements', 'read'),
     ...keys('product_documents', 'read'),
     ...keys('test_scenarios', 'read'),
@@ -267,6 +283,9 @@ const ROLE_GRANTS = {
   // is needed because Automation entries carry an optional environmentId
   // and the create/edit form loads the environment list.
   'Automation Engineer': [
+    ...keys('targets', 'read'),
+    ...keys('executions', 'read', 'execute'),
+    ...keys('evidence', 'read'),
     ...allKeys('automation'),
     ...keys('test_cases', 'read'),
     ...keys('test_scenarios', 'read'),
@@ -286,6 +305,9 @@ const ROLE_GRANTS = {
   // separately, NOT added here, since nothing in the schema exists yet for
   // them to gate.
   'Database Test Engineer': [
+    ...keys('targets', 'read'),
+    ...keys('executions', 'read', 'execute'),
+    ...keys('evidence', 'read'),
     ...keys('requirements', 'read'),
     ...keys('test_scenarios', 'read'),
     ...keys('test_cases', 'read'),

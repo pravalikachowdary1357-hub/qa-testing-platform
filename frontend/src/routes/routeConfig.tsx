@@ -21,6 +21,9 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import SettingsIcon from '@mui/icons-material/Settings';
 import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import TableChartIcon from '@mui/icons-material/TableChart';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import QueuePlayNextIcon from '@mui/icons-material/QueuePlayNext';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
 
 import { DashboardPage } from '../pages/DashboardPage';
 import { OrganizationsPage } from '../pages/OrganizationsPage';
@@ -45,12 +48,15 @@ import { ReleaseQualityPage } from '../pages/ReleaseQualityPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { AiPage } from '../pages/AiPage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { TestTargetsPage } from '../pages/TestTargetsPage';
+import { ExecutionCenterPage } from '../pages/ExecutionCenterPage';
+import { CredentialsPage } from '../pages/CredentialsPage';
 import type { NavItemConfig } from '../types/navigation';
 
 // Single source of truth for navigation: the Sidebar renders this list,
 // and the router turns it into <Route> entries. Add a module here once
 // and it appears in both places automatically.
-export const navItems: NavItemConfig[] = [
+const allNavItems: NavItemConfig[] = [
   { path: '/', label: 'Dashboard', icon: DashboardIcon, element: <DashboardPage /> },
   {
     path: '/organization',
@@ -107,6 +113,30 @@ export const navItems: NavItemConfig[] = [
     icon: DnsIcon,
     element: <EnvironmentsPage />,
     permission: 'environments:read',
+  },
+  {
+    path: '/test-targets',
+    label: 'Test Targets',
+    icon: VerifiedUserIcon,
+    element: <TestTargetsPage />,
+    permission: 'targets:read',
+    workflow2: true,
+  },
+  {
+    path: '/credentials',
+    label: 'Credentials',
+    icon: VpnKeyIcon,
+    element: <CredentialsPage />,
+    permission: 'credentials:read',
+    workflow2: true,
+  },
+  {
+    path: '/execution-center',
+    label: 'Execution Center',
+    icon: QueuePlayNextIcon,
+    element: <ExecutionCenterPage />,
+    permission: 'executions:read',
+    workflow2: true,
   },
   {
     path: '/test-execution',
@@ -206,3 +236,9 @@ export const navItems: NavItemConfig[] = [
     element: <SettingsPage />,
   },
 ];
+
+// Workflow 2 switch. Off by default: the modules marked `workflow2` are
+// removed from the menu AND from the router, so they cannot be opened by
+// typing the URL either. Turn on with VITE_WORKFLOW2_ENABLED=true.
+export const WORKFLOW2_ENABLED = import.meta.env.VITE_WORKFLOW2_ENABLED === 'true';
+export const navItems: NavItemConfig[] = allNavItems.filter((item) => !item.workflow2 || WORKFLOW2_ENABLED);

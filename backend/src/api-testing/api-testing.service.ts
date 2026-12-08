@@ -20,8 +20,10 @@ import { UpdateApiTestRequestDto } from './dto/update-api-test-request.dto';
 import { ExecuteAllApiTestsDto } from './dto/execute-all-api-tests.dto';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { assertSameOrganization, productOrganizationScopeWhere } from '../common/organization-scope.util';
-import { safeFetch } from '../common/safe-fetch.util';
-import { evaluateAssertions, sanitizeAssertions } from './api-assertions.util';
+import { TargetPolicyService } from '../targets/target-policy.service';
+import { executeApiRequest } from '../execution/executors/api-request.executor';
+import { applyAuth, buildEffectiveUrl } from './api-request.util';
+import { sanitizeAssertions } from './api-assertions.util';
 import type { AssertionResult } from './api-assertions.util';
 
 const PRODUCT_REF = { select: { id: true, name: true, organizationId: true } };
@@ -69,8 +71,6 @@ const LIST_SELECT = {
   },
 };
 
-const MAX_RESPONSE_BODY_LENGTH = 200000;
-const REQUEST_TIMEOUT_MS = 15000;
 
 // "Run all" limits: keep one run inside the serverless time limit.
 const RUN_ALL_MAX_REQUESTS = 50;
@@ -94,6 +94,7 @@ export class ApiTestingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly defects: DefectsService,
+    private readonly targetPolicy: TargetPolicyService,
   ) {}
 
   findAll(productId: string | undefined, actorOrganizationId: string | null) {
@@ -266,61 +267,20 @@ export class ApiTestingService {
 
     const includeBody = request.method !== HttpMethod.GET && request.method !== HttpMethod.DELETE;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    let statusCode: number | null = null;
-    let responseHeaders: Record<string, string> | null = null;
-    let responseBody: string | null = null;
-    let passed: boolean | null = null;
-    let assertionResults: AssertionResult[] | null = null;
-    let errorMessage: string | null = null;
-    let responseTimeMs: number;
-
-    const startedAt = Date.now();
-    try {
-      const response = await safeFetch(effectiveUrl, {
+    // Same runner the execution workers use. Every hop (including redirects)
+    // is checked against the SSRF guard and the organisation's test targets.
+    const outcome = await executeApiRequest(
+      {
         method: request.method,
+        url: effectiveUrl,
         headers,
-        body: includeBody ? (request.body ?? undefined) : undefined,
-        signal: controller.signal,
-      });
-      responseTimeMs = Date.now() - startedAt;
-
-      statusCode = response.status;
-      responseHeaders = Object.fromEntries(response.headers.entries());
-      const rawBody = await response.text();
-      responseBody =
-        rawBody.length > MAX_RESPONSE_BODY_LENGTH
-          ? `${rawBody.slice(0, MAX_RESPONSE_BODY_LENGTH)}...(truncated)`
-          : rawBody;
-      // Status check plus any extra checks saved on the request.
-      const outcome = evaluateAssertions(sanitizeAssertions(request.assertions), {
-        statusCode: response.status,
+        body: includeBody ? (request.body ?? null) : null,
         expectedStatus: request.expectedStatus,
-        responseTimeMs,
-        responseHeaders: Object.fromEntries(response.headers.entries()),
-        responseBody: rawBody,
-      });
-      passed = outcome.passed;
-      assertionResults = outcome.results.length > 0 ? outcome.results : null;
-    } catch (error) {
-      responseTimeMs = Date.now() - startedAt;
-      statusCode = null;
-      responseHeaders = null;
-      responseBody = null;
-      passed = null;
-      assertionResults = null;
-      if (error instanceof Error && error.name === 'AbortError') {
-        errorMessage = 'Request timed out after 15 seconds';
-      } else if (error instanceof Error) {
-        errorMessage = error.message || 'Request failed';
-      } else {
-        errorMessage = 'Request failed';
-      }
-    } finally {
-      clearTimeout(timer);
-    }
+        assertions: request.assertions,
+      },
+      { policyCheck: (url) => this.targetPolicy.assertAllowed(actor, url) },
+    );
+    const { statusCode, responseTimeMs, responseHeaders, responseBody, passed, assertionResults, errorMessage } = outcome;
 
     return this.prisma.apiTestExecution.create({
       data: {
@@ -608,28 +568,7 @@ export class ApiTestingService {
     authType: ApiAuthType,
     authConfig: Record<string, string> | null,
   ): void {
-    switch (authType) {
-      case ApiAuthType.BEARER:
-        headers['Authorization'] = `Bearer ${authConfig?.token ?? ''}`;
-        break;
-      case ApiAuthType.BASIC: {
-        const username = authConfig?.username ?? '';
-        const password = authConfig?.password ?? '';
-        headers['Authorization'] =
-          `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
-        break;
-      }
-      case ApiAuthType.API_KEY: {
-        const headerName = authConfig?.headerName;
-        if (headerName) {
-          headers[headerName] = authConfig?.value ?? '';
-        }
-        break;
-      }
-      case ApiAuthType.NONE:
-      default:
-        break;
-    }
+    applyAuth(headers, authType, authConfig);
   }
 
   private buildEffectiveUrl(
@@ -637,30 +576,6 @@ export class ApiTestingService {
     baseUrl: string | null,
     queryParams: Record<string, string>,
   ): string {
-    let combinedUrl: string;
-
-    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
-      combinedUrl = rawUrl;
-    } else if (baseUrl) {
-      const trimmedBase = baseUrl.replace(/\/+$/, '');
-      const pathPart = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
-      combinedUrl = `${trimmedBase}${pathPart}`;
-    } else {
-      throw new BadRequestException(
-        'This request URL is relative but no environment with a base URL is selected.',
-      );
-    }
-
-    const queryIndex = combinedUrl.indexOf('?');
-    const basePath = queryIndex === -1 ? combinedUrl : combinedUrl.slice(0, queryIndex);
-    const existingQuery = queryIndex === -1 ? '' : combinedUrl.slice(queryIndex + 1);
-
-    const searchParams = new URLSearchParams(existingQuery);
-    Object.entries(queryParams ?? {}).forEach(([key, value]) => {
-      searchParams.set(key, value);
-    });
-
-    const queryString = searchParams.toString();
-    return queryString ? `${basePath}?${queryString}` : basePath;
+    return buildEffectiveUrl(rawUrl, baseUrl, queryParams);
   }
 }

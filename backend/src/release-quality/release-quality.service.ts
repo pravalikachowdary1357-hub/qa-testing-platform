@@ -9,6 +9,7 @@ import {
   isOpenDefectStatus,
 } from '../defects/defect-status';
 import { PrismaService } from '../prisma.service';
+import { executionReadinessGates, loadExecutionReadiness, workflow2Enabled } from '../execution/execution-readiness';
 import { Prisma } from '../../generated/prisma/client.js';
 import { ReleaseStatus } from '../../generated/prisma/enums.js';
 import { CreateReleaseDto } from './dto/create-release.dto';
@@ -703,7 +704,9 @@ export class ReleaseQualityService {
       };
     }
 
-    const gates = evaluateGates({
+    // Workflow 2 only: queued-run checks are added; with the switch off nothing changes.
+    const executionReadiness = workflow2Enabled() ? await loadExecutionReadiness(this.prisma, productId) : null;
+    const baseGates = evaluateGates({
       executedTestCases,
       passRatePercent,
       testCoveragePercent,
@@ -719,6 +722,7 @@ export class ReleaseQualityService {
       failedAutomationCount,
       failedApiTestCount,
     });
+    const gates = [...baseGates, ...(executionReadiness ? executionReadinessGates(executionReadiness) : [])];
 
     const readiness = computeReadiness(gates);
     await trackReadiness(this.prisma, productId, readiness);
@@ -748,6 +752,7 @@ export class ReleaseQualityService {
       security: securitySummary,
       uat: uatSummary,
       failedWithoutDefectCount,
+      executionReadiness,
       gates,
       readiness,
     };

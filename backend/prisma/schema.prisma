@@ -367,6 +367,12 @@ model Organization {
   users         User[]
   documents     OrganizationDocument[]
 
+  testTargets            TestTarget[]
+  credentialVaultEntries CredentialVaultEntry[]
+  executionJobs          ExecutionJob[]
+  executionEvidence      ExecutionEvidence[]
+  auditLogs              AuditLog[]
+
   @@map("organizations")
 }
 
@@ -508,6 +514,8 @@ model Product {
   documents        ProductDocument[]
   components       ProductComponent[]
   teamMembers      ProductTeamMember[]
+
+  executionJobs ExecutionJob[]
 
   @@unique([organizationId, productKey])
   @@index([organizationId])
@@ -837,6 +845,7 @@ model Environment {
   type        EnvironmentType   @default(DEVELOPMENT)
   status      EnvironmentStatus @default(ACTIVE)
   baseUrl     String?           @map("base_url")
+  testTargetId String?           @map("test_target_id")
   description String?
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
@@ -852,8 +861,12 @@ model Environment {
   uatExecutions    UatExecution[]
   releases         Release[]
 
+  testTarget    TestTarget?    @relation(fields: [testTargetId], references: [id], onDelete: SetNull)
+  executionJobs ExecutionJob[]
+
   @@unique([productId, name])
   @@index([productId])
+  @@index([testTargetId])
   @@map("environments")
 }
 
@@ -1059,10 +1072,14 @@ model PerformanceTestRun {
   errorRatePercent  Float?               @map("error_rate_percent")
   thresholdsPassed  Boolean?             @map("thresholds_passed")
   errorMessage      String?              @map("error_message")
+  executionJobId    String?              @map("execution_job_id")
 
   performanceTest PerformanceTest @relation(fields: [performanceTestId], references: [id], onDelete: Cascade)
 
+  executionJob    ExecutionJob?   @relation(fields: [executionJobId], references: [id], onDelete: SetNull)
+
   @@index([performanceTestId])
+  @@index([executionJobId])
   @@map("performance_test_runs")
 }
 
@@ -1380,6 +1397,12 @@ model User {
   requirementVersionChanges RequirementVersion[] @relation("RequirementVersionChangedBy")
   notifications             Notification[]
 
+  verifiedTestTargets    TestTarget[]           @relation("TestTargetVerifiedBy")
+  createdTestTargets     TestTarget[]           @relation("TestTargetCreatedBy")
+  createdVaultEntries    CredentialVaultEntry[]
+  requestedExecutionJobs ExecutionJob[]         @relation("ExecutionJobRequestedBy")
+  cancelledExecutionJobs ExecutionJob[]         @relation("ExecutionJobCancelRequestedBy")
+
   @@index([roleId])
   @@index([organizationId])
   @@map("users")
@@ -1406,6 +1429,7 @@ model Session {
 model AuditLog {
   id          String   @id @default(uuid())
   actorUserId String?  @map("actor_user_id")
+  organizationId String?  @map("organization_id")
   action      String
   entityType  String   @map("entity_type")
   entityId    String?  @map("entity_id")
@@ -1417,8 +1441,11 @@ model AuditLog {
 
   actor User? @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
   @@index([actorUserId])
   @@index([entityType, entityId])
+  @@index([organizationId, createdAt])
   @@map("audit_logs")
 }
 
@@ -1552,9 +1579,222 @@ model DatabaseTestRun {
   durationMs     Int?              @map("duration_ms")
   rowCount       Int?              @map("row_count")
   message        String?
+  executionJobId String?           @map("execution_job_id")
 
   databaseTest DatabaseTest @relation(fields: [databaseTestId], references: [id], onDelete: Cascade)
 
+  executionJob ExecutionJob? @relation(fields: [executionJobId], references: [id], onDelete: SetNull)
+
   @@index([databaseTestId])
+  @@index([executionJobId])
   @@map("database_test_runs")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 0: security foundation (TS-SEC-11 targets, TS-SEC-13 credential vault)
+// ---------------------------------------------------------------------------
+
+enum TestTargetStatus {
+  PENDING
+  VERIFIED
+  SUSPENDED
+}
+
+enum TargetVerificationMethod {
+  DNS_TXT
+  HTTP_FILE
+  ATTESTATION
+}
+
+enum CredentialKind {
+  BEARER_TOKEN
+  BASIC_AUTH
+  API_KEY_HEADER
+  CUSTOM_HEADER
+}
+
+// A host an organisation may aim tests at, with proof of ownership.
+model TestTarget {
+  id                 String                   @id @default(uuid())
+  organizationId     String                   @map("organization_id")
+  name               String
+  // Lower-case hostname; a leading "*." covers every subdomain.
+  host               String
+  status             TestTargetStatus         @default(PENDING)
+  verificationMethod TargetVerificationMethod @default(DNS_TXT) @map("verification_method")
+  verificationToken  String                   @map("verification_token")
+  verifiedAt         DateTime?                @map("verified_at") @db.Timestamptz(3)
+  verifiedByUserId   String?                  @map("verified_by_user_id")
+  expiresAt          DateTime?                @map("expires_at") @db.Timestamptz(3)
+  attestationNote    String?                  @map("attestation_note")
+  notes              String?
+  createdByUserId    String?                  @map("created_by_user_id")
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  verifiedBy   User?                  @relation("TestTargetVerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  createdBy    User?                  @relation("TestTargetCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  environments Environment[]
+  credentials  CredentialVaultEntry[]
+  executionJobs ExecutionJob[]
+
+  @@unique([organizationId, host])
+  @@index([organizationId, status])
+  @@map("test_targets")
+}
+
+// Encrypted, write-only secret. Only ciphertext is stored (AES-256-GCM).
+model CredentialVaultEntry {
+  id              String         @id @default(uuid())
+  organizationId  String         @map("organization_id")
+  testTargetId    String?        @map("test_target_id")
+  name            String
+  kind            CredentialKind
+  headerName      String?        @map("header_name")
+  ciphertext      String
+  keyId           String         @map("key_id")
+  fingerprint     String
+  createdByUserId String?        @map("created_by_user_id")
+  rotatedAt       DateTime?      @map("rotated_at") @db.Timestamptz(3)
+  lastUsedAt      DateTime?      @map("last_used_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  testTarget   TestTarget?  @relation(fields: [testTargetId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, name])
+  @@index([testTargetId])
+  @@map("credential_vault_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1: execution backbone (queue, workers, execution centre, evidence)
+// ---------------------------------------------------------------------------
+
+enum ExecutionJobType {
+  API_TEST
+  API_TEST_BATCH
+  LOAD_TEST
+  DATABASE_TEST
+  BROWSER_TEST
+}
+
+enum ExecutionJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum ExecutionLogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+enum EvidenceKind {
+  REQUEST_RESPONSE
+  LOG
+  SCREENSHOT
+  HAR
+  REPORT
+  OTHER
+}
+
+// The queue itself is driven by plain SQL (src/execution/queue/job-queue.ts);
+// Prisma is used for reads and for relations to the rest of the product.
+model ExecutionJob {
+  id                      String             @id @default(uuid())
+  organizationId          String?            @map("organization_id")
+  productId               String?            @map("product_id")
+  environmentId           String?            @map("environment_id")
+  testTargetId            String?            @map("test_target_id")
+  type                    ExecutionJobType
+  status                  ExecutionJobStatus @default(QUEUED)
+  priority                Int                @default(0)
+  payload                 Json               @default("{}")
+  result                  Json?
+  errorMessage            String?            @map("error_message")
+  sourceEntityType        String?            @map("source_entity_type")
+  sourceEntityId          String?            @map("source_entity_id")
+  attempts                Int                @default(0)
+  maxAttempts             Int                @default(1) @map("max_attempts")
+  timeoutMs               Int                @default(300000) @map("timeout_ms")
+  runAt                   DateTime           @default(now()) @map("run_at") @db.Timestamptz(3)
+  claimedBy               String?            @map("claimed_by")
+  heartbeatAt             DateTime?          @map("heartbeat_at") @db.Timestamptz(3)
+  leaseExpiresAt          DateTime?          @map("lease_expires_at") @db.Timestamptz(3)
+  startedAt               DateTime?          @map("started_at") @db.Timestamptz(3)
+  finishedAt              DateTime?          @map("finished_at") @db.Timestamptz(3)
+  cancelRequestedAt       DateTime?          @map("cancel_requested_at") @db.Timestamptz(3)
+  cancelRequestedByUserId String?            @map("cancel_requested_by_user_id")
+  retryOfJobId            String?            @map("retry_of_job_id")
+  idempotencyKey          String?            @map("idempotency_key")
+  requestedByUserId       String?            @map("requested_by_user_id")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  product         Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  environment     Environment?   @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+  testTarget      TestTarget?    @relation(fields: [testTargetId], references: [id], onDelete: SetNull)
+  retryOf         ExecutionJob?  @relation("ExecutionJobRetry", fields: [retryOfJobId], references: [id], onDelete: SetNull)
+  retries         ExecutionJob[] @relation("ExecutionJobRetry")
+  requestedBy     User?          @relation("ExecutionJobRequestedBy", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  cancelRequestedBy User?        @relation("ExecutionJobCancelRequestedBy", fields: [cancelRequestedByUserId], references: [id], onDelete: SetNull)
+  logs            ExecutionJobLog[]
+  evidence        ExecutionEvidence[]
+  performanceRuns PerformanceTestRun[]
+  databaseRuns    DatabaseTestRun[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([status, runAt, priority])
+  @@index([organizationId, status, createdAt])
+  @@index([status, leaseExpiresAt])
+  @@index([sourceEntityType, sourceEntityId])
+  @@index([retryOfJobId])
+  @@map("execution_jobs")
+}
+
+model ExecutionJobLog {
+  id        String            @id @default(uuid())
+  jobId     String            @map("job_id")
+  level     ExecutionLogLevel @default(INFO)
+  message   String
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  job ExecutionJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, createdAt])
+  @@map("execution_job_logs")
+}
+
+model ExecutionEvidence {
+  id             String       @id @default(uuid())
+  organizationId String?      @map("organization_id")
+  jobId          String       @map("job_id")
+  kind           EvidenceKind @default(OTHER)
+  fileName       String       @map("file_name")
+  contentType    String       @map("content_type")
+  sizeBytes      Int          @map("size_bytes")
+  sha256         String
+  storageDriver  String       @map("storage_driver")
+  storageKey     String       @map("storage_key")
+  content        Bytes?
+  retentionUntil DateTime?    @map("retention_until") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  job          ExecutionJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([storageDriver, storageKey])
+  @@index([jobId])
+  @@index([retentionUntil])
+  @@map("execution_evidence")
 }

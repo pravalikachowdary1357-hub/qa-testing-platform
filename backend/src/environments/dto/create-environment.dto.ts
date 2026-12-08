@@ -24,4 +24,9 @@ export class CreateEnvironmentDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  // Registered test target this environment's base URL belongs to (optional).
+  @IsOptional()
+  @IsUUID()
+  testTargetId?: string;
 }

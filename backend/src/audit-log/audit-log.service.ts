@@ -3,6 +3,9 @@ import { PrismaService } from '../prisma.service';
 
 export interface RecordAuditEntryInput {
   actorUserId: string;
+  // Organisation the action belongs to (TS-SEC-16). Optional so existing
+  // callers keep working; new rows written by the audit interceptor carry it.
+  organizationId?: string | null;
   action: string;
   entityType: string;
   entityId?: string;
@@ -27,6 +30,7 @@ export class AuditLogService {
     await this.prisma.auditLog.create({
       data: {
         actorUserId: input.actorUserId,
+        organizationId: input.organizationId ?? null,
         action: input.action,
         entityType: input.entityType,
         entityId: input.entityId,

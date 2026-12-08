@@ -5,6 +5,13 @@ import { CreateDatabaseTestDto } from './dto/create-database-test.dto';
 import { UpdateDatabaseTestDto } from './dto/update-database-test.dto';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { assertSameOrganization, productOrganizationScopeWhere } from '../common/organization-scope.util';
+import {
+  ROW_CAP,
+  STATEMENT_TIMEOUT_MS,
+  connectionEnvName,
+  evaluateAssertion,
+  validateReadOnlyQuery,
+} from './database-query.util';
 
 const PRODUCT_REF = { select: { id: true, name: true, organizationId: true } };
 const ENVIRONMENT_REF = { select: { id: true, name: true } };
@@ -20,52 +27,7 @@ const DETAIL_INCLUDE = {
   runs: { orderBy: { startedAt: 'desc' as const }, take: 50 },
 };
 
-const ROW_CAP = 10000;
-const STATEMENT_TIMEOUT_MS = 10000;
-
-// Only a single read-only statement is accepted. As a second line of defence
-// the statement is also executed inside a READ ONLY transaction, so even a
-// statement that slips past the check cannot change data.
-export function validateReadOnlyQuery(raw: string): string {
-  let q = raw.trim();
-  if (q.endsWith(';')) q = q.slice(0, -1).trim();
-  if (!q) throw new BadRequestException('Query is empty.');
-  if (q.includes(';')) throw new BadRequestException('Only a single statement is allowed.');
-  if (!/^(select|with)\b/i.test(q)) {
-    throw new BadRequestException('Only SELECT queries (or WITH ... SELECT) are allowed.');
-  }
-  if (/--|\/\*/.test(q)) throw new BadRequestException('SQL comments are not allowed.');
-  return q;
-}
-
-export function connectionEnvName(key: string): string {
-  return `DB_TEST_${key.toUpperCase()}_URL`;
-}
-
-export function evaluateAssertion(
-  type: DatabaseAssertionType,
-  expected: string | null | undefined,
-  rowCount: number,
-  firstValue: string | null,
-): { passed: boolean; message: string } {
-  const exp = (expected ?? '').trim();
-  const num = Number(exp);
-  switch (type) {
-    case 'ROW_COUNT_EQUALS':
-      return { passed: rowCount === num, message: `Returned ${rowCount} row(s); expected exactly ${exp}.` };
-    case 'ROW_COUNT_AT_LEAST':
-      return { passed: rowCount >= num, message: `Returned ${rowCount} row(s); expected at least ${exp}.` };
-    case 'ROW_COUNT_AT_MOST':
-      return { passed: rowCount <= num, message: `Returned ${rowCount} row(s); expected at most ${exp}.` };
-    case 'FIRST_VALUE_EQUALS': {
-      const actual = firstValue ?? '(no value)';
-      const shown = actual.length > 200 ? `${actual.slice(0, 200)}…` : actual;
-      return { passed: firstValue !== null && firstValue === exp, message: `First value was "${shown}"; expected "${exp}".` };
-    }
-    default:
-      return { passed: false, message: 'Unknown assertion type.' };
-  }
-}
+export { validateReadOnlyQuery, connectionEnvName, evaluateAssertion };
 
 @Injectable()
 export class DatabaseTestingService {

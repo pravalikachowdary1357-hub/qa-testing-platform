@@ -21,6 +21,9 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import SettingsIcon from '@mui/icons-material/Settings';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import QueuePlayNextIcon from '@mui/icons-material/QueuePlayNext';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
 
 // Visual identity per module page: the hero banner colour, its icon and the
 // sidebar group it belongs to (QMICS product style). Content is untouched;
@@ -72,6 +75,9 @@ export const MODULE_THEMES: Record<string, ModuleTheme> = {
   'test-cases': { gradient: PLANNING, accent: '#0B2F63', icon: FactCheckIcon, group: 'planning' },
   'test-data': { gradient: PLANNING, accent: '#0B2F63', icon: StorageIcon, group: 'planning' },
   environments: { gradient: PLANNING, accent: '#0B2F63', icon: DnsIcon, group: 'planning' },
+  'test-targets': { gradient: PLANNING, accent: '#0B2F63', icon: VerifiedUserIcon, group: 'planning' },
+  credentials: { gradient: PLANNING, accent: '#0B2F63', icon: VpnKeyIcon, group: 'planning' },
+  'execution-center': { gradient: EXECUTION, accent: '#0B2F63', icon: QueuePlayNextIcon, group: 'execution' },
   'test-execution': { gradient: EXECUTION, accent: '#0B2F63', icon: PlayCircleIcon, group: 'execution' },
   defects: { gradient: DEFECTS, accent: '#0B2F63', icon: BugReportIcon, group: 'execution' },
   automation: { gradient: SPECIALIZED, accent: '#0B2F63', icon: SmartToyIcon, group: 'execution' },

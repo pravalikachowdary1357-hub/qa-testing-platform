@@ -6,7 +6,8 @@ import { CreatePerformanceTestDto } from './dto/create-performance-test.dto';
 import { UpdatePerformanceTestDto } from './dto/update-performance-test.dto';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { assertSameOrganization, productOrganizationScopeWhere } from '../common/organization-scope.util';
-import { BlockedTargetError, assertPublicHttpUrl } from '../common/safe-fetch.util';
+import { BlockedTargetError, assertPublicHttpUrl, safeFetch } from '../common/safe-fetch.util';
+import { TargetPolicyService } from '../targets/target-policy.service';
 
 const PRODUCT_REF = { select: { id: true, name: true, organizationId: true } };
 const ENVIRONMENT_REF = { select: { id: true, name: true, baseUrl: true } };
@@ -66,7 +67,10 @@ interface LoadResult {
 
 @Injectable()
 export class PerformanceTestingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly targetPolicy: TargetPolicyService,
+  ) {}
 
   // In-memory registry of in-flight runs, keyed by performanceTestId. This is
   // deliberately not persisted: it exists only so a concurrent POST .../stop
@@ -245,6 +249,8 @@ export class PerformanceTestingService {
     // Load tests may only target public URLs (checked once before the run).
     try {
       await assertPublicHttpUrl(effectiveUrl);
+      // Registered-and-verified target check (report mode by default).
+      await this.targetPolicy.assertAllowed(actor, new URL(effectiveUrl));
     } catch (error) {
       if (error instanceof BlockedTargetError) throw new BadRequestException(error.message);
       throw error;
@@ -350,6 +356,7 @@ export class PerformanceTestingService {
     iterations: number | null,
     controller: AbortController,
   ): Promise<LoadResult> {
+    const approvedHost = new URL(url).hostname;
     const startTime = Date.now();
     const durationMs = durationSeconds * 1000;
     const rampUpMs = rampUpSeconds * 1000;
@@ -372,12 +379,24 @@ export class PerformanceTestingService {
         completedIterations += 1;
         const reqStart = Date.now();
         try {
-          const response = await fetch(url, {
-            method,
-            headers,
-            body: includeBody ? (body ?? undefined) : undefined,
-            signal: controller.signal,
-          });
+          // Guarded fetch: the connected address is the checked address, and a
+          // redirect may not leave the host that was approved above.
+          const response = await safeFetch(
+            url,
+            {
+              method,
+              headers,
+              body: includeBody ? (body ?? undefined) : undefined,
+              signal: controller.signal,
+            },
+            {
+              policyCheck: (next) => {
+                if (next.hostname !== approvedHost) {
+                  throw new BlockedTargetError('A redirect to a different host is not allowed during a load test.');
+                }
+              },
+            },
+          );
           await response.arrayBuffer().catch(() => undefined);
           responseTimes.push(Date.now() - reqStart);
           if (!response.ok) failedRequests += 1;

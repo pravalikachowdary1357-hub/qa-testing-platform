@@ -1,6 +1,7 @@
 import { notifyAwaitingSignOff } from '../notifications/notification-events';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { loadExecutionReadiness, workflow2Enabled } from '../execution/execution-readiness';
 import { Prisma } from '../../generated/prisma/client.js';
 import { UatCycleStatus } from '../../generated/prisma/enums.js';
 import { CreateUatCycleDto } from './dto/create-uat-cycle.dto';
@@ -154,7 +155,9 @@ export class UatService {
       throw new NotFoundException(`UAT cycle ${id} not found`);
     }
 
-    return withSummary(cycle);
+    // Workflow 2 only: a heads-up about unfinished or failing queued runs. Advisory, it never blocks sign-off.
+    const executionReadiness = workflow2Enabled() ? await loadExecutionReadiness(this.prisma, cycle.productId) : null;
+    return { ...withSummary(cycle), executionReadiness };
   }
 
   async create(dto: CreateUatCycleDto, actor: AuthenticatedUser) {

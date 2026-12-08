@@ -26,4 +26,8 @@ export class UpdateEnvironmentDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsUUID()
+  testTargetId?: string;
 }

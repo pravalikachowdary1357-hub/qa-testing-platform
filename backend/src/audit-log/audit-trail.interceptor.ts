@@ -49,7 +49,7 @@ interface RequestLike {
   method: string;
   params?: Record<string, string>;
   body?: Record<string, unknown>;
-  user?: { id: string; name?: string };
+  user?: { id: string; name?: string; organizationId?: string | null };
 }
 
 @Injectable()
@@ -137,6 +137,7 @@ export class AuditTrailInterceptor implements NestInterceptor {
     await this.prisma.auditLog.create({
       data: {
         actorUserId: request.user!.id,
+        organizationId: request.user!.organizationId ?? null,
         action,
         entityType,
         entityId,

@@ -10,4 +10,8 @@ export interface NavItemConfig {
   // for Dashboard, which every role can see (it's an unguarded aggregate
   // view, not backed by its own permissioned controller).
   permission?: string;
+  // Workflow 2 modules (Test Targets, Execution Center, ...). Hidden and
+  // not routable unless VITE_WORKFLOW2_ENABLED=true, so Workflow 1 is
+  // unchanged until the new workflow is approved.
+  workflow2?: boolean;
 }

@@ -50,8 +50,19 @@ export class EnvironmentsService {
     return environment;
   }
 
+  private async assertTargetInScope(testTargetId: string | undefined, actorOrganizationId: string | null) {
+    if (!testTargetId) return;
+    const target = await this.prisma.testTarget.findUnique({
+      where: { id: testTargetId },
+      select: { organizationId: true },
+    });
+    if (!target) throw new BadRequestException(`Test target ${testTargetId} not found`);
+    assertSameOrganization(actorOrganizationId, target.organizationId, `Test target ${testTargetId} not found`);
+  }
+
   async create(dto: CreateEnvironmentDto, actor: AuthenticatedUser) {
     await this.assertProductInScope(dto.productId, actor.organizationId);
+    await this.assertTargetInScope(dto.testTargetId, actor.organizationId);
     try {
       return await this.prisma.environment.create({
         data: dto,
@@ -81,6 +92,7 @@ export class EnvironmentsService {
       throw new NotFoundException(`Environment ${id} not found`);
     }
     assertSameOrganization(actor.organizationId, existing.product.organizationId, `Environment ${id} not found`);
+    await this.assertTargetInScope(dto.testTargetId, actor.organizationId);
 
     try {
       return await this.prisma.environment.update({

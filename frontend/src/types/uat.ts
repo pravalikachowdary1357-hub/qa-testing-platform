@@ -125,8 +125,18 @@ export interface UatCycleListItem {
   summary: UatSummary;
 }
 
+export interface ExecutionReadinessSummary {
+  activeRuns: number;
+  failedRuns: number;
+  failedDatabaseTests: number;
+  attention: boolean;
+  messages: string[];
+}
+
 export interface UatCycle extends UatCycleListItem {
   testCases: UatTestCase[];
+  /** Only present when Workflow 2 is switched on. */
+  executionReadiness?: ExecutionReadinessSummary | null;
 }
 
 export interface CreateUatCyclePayload {

@@ -161,6 +161,11 @@ export function UatCycleDetailDialog({
 
         {cycle && (
           <Stack spacing={2} sx={{ mt: 1 }}>
+            {cycle.executionReadiness?.attention && (
+              <Alert severity="warning">
+                Before sign-off, check the automated test runs for this product: {cycle.executionReadiness.messages.join(' ')} See the Execution Center.
+              </Alert>
+            )}
             <Box>
               <Typography variant="h6">{cycle.name}</Typography>
               <Link

@@ -41,6 +41,9 @@ import { AdminConfigModule } from './admin-config/admin-config.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { MyWorkModule } from './my-work/my-work.module';
 import { TestTemplatesModule } from './test-templates/test-templates.module';
+import { TargetsModule } from './targets/targets.module';
+import { CredentialsModule } from './credentials/credentials.module';
+import { ExecutionModule } from './execution/execution.module';
 
 @Module({
   imports: [
@@ -54,6 +57,9 @@ import { TestTemplatesModule } from './test-templates/test-templates.module';
     NotificationsModule,
     MyWorkModule,
     TestTemplatesModule,
+    TargetsModule,
+    CredentialsModule,
+    ExecutionModule,
     OrganizationsModule,
     OrganizationDocumentsModule,
     BusinessUnitsModule,
