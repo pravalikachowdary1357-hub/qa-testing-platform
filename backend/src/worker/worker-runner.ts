@@ -122,7 +122,7 @@ export async function runOne(config: WorkerConfig, client: GatewayClient): Promi
       .catch(() => undefined);
 
     const transient = result.errorMessage !== null && /timed out|ECONN|ENOTFOUND|EAI_AGAIN|socket|fetch failed/i.test(result.errorMessage);
-    await log(result.errorMessage ? 'WARN' : 'INFO', result.errorMessage ?? `HTTP ${result.statusCode} in ${result.responseTimeMs} ms, ${result.passed ? 'passed' : 'failed'}`);
+    await log(result.errorMessage ? 'WARN' : 'INFO', result.errorMessage ?? `HTTP ${result.statusCode} in ${result.responseTimeMs} ms, ${result.passed === null ? 'no assertions set' : result.passed ? 'passed' : 'failed'}`);
     // A job fails when the request errored OR when the test's assertions did not pass.
     const assertionsFailed = !result.errorMessage && result.passed === false;
     const failureMessage = result.errorMessage ?? (assertionsFailed ? 'Assertions failed' : undefined);
