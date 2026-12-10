@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { workflow2Enabled } from '../common/workflow2-gate.middleware';
+import { buildWorkflow2Stages, type PipelineJobInput, type PipelineTargetInput } from './workflow2-stages';
 
 export type StageState = 'NOT_STARTED' | 'IN_PROGRESS' | 'DONE' | 'ATTENTION' | 'NOT_SUPPORTED';
 
@@ -59,11 +61,31 @@ export class ProductPipelineService {
       },
     });
 
-    const rows = products.map((p) => this.buildRow(p as any));
+    // Workflow 2 steps only exist when Workflow 2 is switched on; otherwise the pipeline is exactly as before.
+    let targets: PipelineTargetInput[] = [];
+    const jobsByProduct = new Map<string, PipelineJobInput[]>();
+    const w2 = workflow2Enabled();
+    if (w2) {
+      targets = await this.prisma.testTarget.findMany({ where: orgWhere, select: { status: true } });
+      const jobs = await this.prisma.executionJob.findMany({
+        where: { productId: { in: products.map((p) => p.id) } },
+        orderBy: { createdAt: 'desc' },
+        take: 5000,
+        select: { id: true, productId: true, status: true, retryOfJobId: true, evidence: { select: { id: true }, take: 1 } },
+      });
+      for (const j of jobs) {
+        if (!j.productId) continue;
+        const list = jobsByProduct.get(j.productId) ?? [];
+        list.push({ id: j.id, status: j.status, retryOfJobId: j.retryOfJobId, hasEvidence: j.evidence.length > 0 });
+        jobsByProduct.set(j.productId, list);
+      }
+    }
+
+    const rows = products.map((p) => this.buildRow(p as any, w2 ? buildWorkflow2Stages(targets, jobsByProduct.get(p.id) ?? []) : null));
     return { stageLabels: rows[0]?.stages.map((s) => s.label) ?? [], products: rows };
   }
 
-  private buildRow(p: any): ProductPipelineRow {
+  private buildRow(p: any, w2: ReturnType<typeof buildWorkflow2Stages> | null = null): ProductPipelineRow {
     const stages: PipelineStage[] = [];
 
     // 1 Requirements
@@ -93,6 +115,9 @@ export class ProductPipelineService {
       state: cases.length === 0 ? 'NOT_STARTED' : approved === cases.length ? 'DONE' : 'IN_PROGRESS',
       summary: cases.length === 0 ? 'None yet' : `${approved}/${cases.length} approved`,
     });
+
+    // Workflow 2: target registration -> security check -> run/queue -> worker/evidence -> Execution Center
+    if (w2) stages.push(w2.targets, w2.targetcheck, w2.runs, w2.worker, w2.center);
 
     // 4 Manual execution
     const latest = cases.map((c) => c.testExecutions[0]?.status as string | undefined);
@@ -163,6 +188,9 @@ export class ProductPipelineService {
       state: defects.length === 0 ? 'NOT_STARTED' : open > 0 ? 'ATTENTION' : 'DONE',
       summary: defects.length === 0 ? 'No defects' : `${open} open / ${defects.length} total`,
     });
+
+    // Workflow 2: retesting follows the defect step
+    if (w2) stages.push(w2.retest);
 
     // 11 UAT
     const uat = p.uatCycles as { status: string }[];

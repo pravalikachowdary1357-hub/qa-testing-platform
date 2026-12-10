@@ -101,6 +101,30 @@ const RULES: Record<string, Rule> = {
     IN_PROGRESS: { headline: 'Complete and sign off UAT.', who: 'UAT Coordinator, then Product Owner', steps: ['Finish the executions and set the cycle to Completed.', 'The Product Owner signs it off.'] },
     ATTENTION: { headline: 'Resolve the UAT failures.', who: 'UAT Coordinator and Developer', steps: ['Open UAT and check the failed cases.', 'Fix the cause and re-run them.'] },
   },
+  targets: {
+    NOT_STARTED: { headline: 'Register the website you will test.', who: 'Test Manager', steps: ['Open Test Targets and press Add target.', 'Enter only the host name, for example app.example.com.', 'Choose how you will prove you own it and save.'] },
+  },
+  targetcheck: {
+    NOT_STARTED: { headline: 'Register a target first.', who: 'Test Manager', steps: ['Open Test Targets and add the website you will test.'] },
+    IN_PROGRESS: { headline: 'Verify that you own the target.', who: 'Test Manager', steps: ['Open Test Targets and click the target.', 'Follow the steps for the proof method you chose, then press Verify.'] },
+    ATTENTION: { headline: 'Reinstate or replace the suspended target.', who: 'Test Manager', steps: ['Open Test Targets and check why the target was suspended.', 'Reinstate it or register a new one.'] },
+  },
+  runs: {
+    NOT_STARTED: { headline: 'Queue the first run.', who: 'Tester or Test Manager', steps: ['Open Execution Center and press Run a test.', 'Choose the type of test and press Queue run.', 'Keep the worker running so it can pick the job up.'] },
+    IN_PROGRESS: { headline: 'Wait for the queued runs to finish.', who: 'Tester', steps: ['Check that the worker is running.', 'Open Execution Center and press Refresh.'] },
+  },
+  worker: {
+    NOT_STARTED: { headline: 'Run a test with the worker on.', who: 'Tester', steps: ['Start the worker, then queue a run in Execution Center.'] },
+    IN_PROGRESS: { headline: 'Open a finished run to check its log and evidence.', who: 'Tester', steps: ['Open Execution Center and click a finished run.', 'Read the log and open the evidence file.'] },
+  },
+  center: {
+    NOT_STARTED: { headline: 'Nothing to manage until a test has run.', who: 'Tester', steps: ['Queue a run in Execution Center.'] },
+    ATTENTION: { headline: 'Retry or cancel the failed runs.', who: 'Tester or Test Manager', steps: ['Open Execution Center and click the failed run.', 'Read the log to find the cause, fix it, then retry the run.'] },
+  },
+  retest: {
+    NOT_STARTED: { headline: 'Retest after a fix.', who: 'Tester', steps: ['After a defect is fixed, open the failed run in Execution Center.', 'Retry it and check that it passes now.'] },
+    IN_PROGRESS: { headline: 'Finish the retests.', who: 'Tester', steps: ['Open Execution Center and check the retried runs.', 'Fix anything still failing and retry again.'] },
+  },
   release: {
     NOT_STARTED: { headline: 'Prepare the release.', who: 'Test Manager', steps: ['Open Release Quality and create the release for this product.'] },
     IN_PROGRESS: { headline: 'Sign off the release.', who: 'Test Manager or Product Owner', steps: ['Check the quality gates in Release Quality.', 'Set the release to Completed (UAT must be done first).', 'Sign it off.'] },

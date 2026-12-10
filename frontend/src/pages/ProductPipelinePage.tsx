@@ -50,11 +50,19 @@ const STAGE_ROUTE: Record<string, string> = {
   defects: '/defects',
   uat: '/uat',
   release: '/release-quality',
+  // Workflow 2 steps (only present when Workflow 2 is on)
+  targets: '/test-targets',
+  targetcheck: '/test-targets',
+  runs: '/execution-center',
+  worker: '/execution-center',
+  center: '/execution-center',
+  retest: '/execution-center',
 };
 
 const PHASES: { title: string; keys: string[] }[] = [
   { title: 'Plan', keys: ['requirements', 'plan', 'cases'] },
-  { title: 'Test', keys: ['manual', 'api', 'automation', 'performance', 'security', 'database', 'defects'] },
+  { title: 'Workflow 2: target, run and evidence', keys: ['targets', 'targetcheck', 'runs', 'worker', 'center'] },
+  { title: 'Test', keys: ['manual', 'api', 'automation', 'performance', 'security', 'database', 'defects', 'retest'] },
   { title: 'Release', keys: ['uat', 'release'] },
 ];
 
@@ -181,7 +189,7 @@ export function ProductPipelinePage() {
     <Box>
       <PageHeader
         title="Product Pipeline"
-        subtitle="Every product moves through the same 12 steps, from requirements to release. Pick a product to see exactly where it stands."
+        subtitle={`Every product moves through the same ${data?.stageLabels.length ?? 12} steps, from requirements to release. Pick a product to see exactly where it stands.`}
       />
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {!data && !error && <CircularProgress />}
@@ -346,7 +354,7 @@ export function ProductPipelinePage() {
                     </Paper>
                   )}
 
-                  {PHASES.map((phase) => (
+                  {PHASES.filter((phase) => phase.keys.some((k) => selected.stages.some((x) => x.key === k))).map((phase) => (
                     <Box key={phase.title} sx={{ mb: 2 }}>
                       <Typography variant="overline" color="text.secondary">{phase.title}</Typography>
                       <Box>
