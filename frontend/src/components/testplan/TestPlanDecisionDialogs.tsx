@@ -16,6 +16,9 @@ import {
   Typography,
 } from '@mui/material';
 import type { ApiTestPlan, TestPlanReviewDecision } from '../../types/testPlan';
+import type { ESignatureStatus, SignatureInput } from '../../types/eSignature';
+import { fetchESignatureStatus } from '../../api/eSignatures';
+import { EMPTY_SIGNATURE, SignatureFields, toSignaturePayload } from './SignatureFields';
 
 const DECISIONS: { value: TestPlanReviewDecision; label: string }[] = [
   { value: 'APPROVED', label: 'Approve' },
@@ -26,7 +29,11 @@ const DECISIONS: { value: TestPlanReviewDecision; label: string }[] = [
 interface ReviewProps {
   plan: ApiTestPlan | null;
   onClose: () => void;
-  onSubmit: (decision: TestPlanReviewDecision, comment: string) => Promise<void>;
+  onSubmit: (
+    decision: TestPlanReviewDecision,
+    comment: string,
+    signature?: SignatureInput,
+  ) => Promise<void>;
 }
 
 // Approve / return / reject something that is waiting for the Test Manager.
@@ -35,6 +42,7 @@ export function ReviewDecisionDialog({
   title,
   itemName,
   details,
+  signing,
   onClose,
   onSubmit,
 }: {
@@ -42,11 +50,18 @@ export function ReviewDecisionDialog({
   title: string;
   itemName: string;
   details?: ReactNode;
+  // When given and enabled, approving needs an electronic signature.
+  signing?: ESignatureStatus | null;
   onClose: () => void;
-  onSubmit: (decision: TestPlanReviewDecision, comment: string) => Promise<void>;
+  onSubmit: (
+    decision: TestPlanReviewDecision,
+    comment: string,
+    signature?: SignatureInput,
+  ) => Promise<void>;
 }) {
   const [decision, setDecision] = useState<TestPlanReviewDecision>('APPROVED');
   const [comment, setComment] = useState('');
+  const [signature, setSignature] = useState<SignatureInput>(EMPTY_SIGNATURE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,23 +69,43 @@ export function ReviewDecisionDialog({
     if (open) {
       setDecision('APPROVED');
       setComment('');
+      setSignature(EMPTY_SIGNATURE);
       setError(null);
       setBusy(false);
     }
+    // Clear the password from memory when the dialog closes.
+    if (!open) setSignature(EMPTY_SIGNATURE);
   }, [open]);
 
   const needsComment = decision !== 'APPROVED';
+  const needsSignature = decision === 'APPROVED' && Boolean(signing?.enabled);
   const submit = async () => {
     if (needsComment && !comment.trim()) {
       setError('Explain why in a comment.');
       return;
     }
+    if (needsSignature) {
+      if (!signature.password) {
+        setError('Enter your password to sign.');
+        return;
+      }
+      if (signing?.codeRequired && !signature.code?.trim()) {
+        setError('Enter the code from your authenticator app.');
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(decision, comment.trim());
+      await onSubmit(
+        decision,
+        comment.trim(),
+        needsSignature ? toSignaturePayload(signature) : undefined,
+      );
       onClose();
     } catch (err: unknown) {
+      // Keep the meaning and reason, but make the person retype the password and code.
+      setSignature((s) => ({ ...s, password: '', code: '' }));
       setError(err instanceof Error ? err.message : 'Failed to save the decision.');
     } finally {
       setBusy(false);
@@ -104,6 +139,9 @@ export function ReviewDecisionDialog({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
+          {needsSignature && signing && (
+            <SignatureFields status={signing} value={signature} onChange={setSignature} />
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -111,7 +149,7 @@ export function ReviewDecisionDialog({
           Cancel
         </Button>
         <Button variant="contained" onClick={submit} disabled={busy}>
-          Save decision
+          {needsSignature ? 'Sign and approve' : 'Save decision'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -119,11 +157,24 @@ export function ReviewDecisionDialog({
 }
 
 export function TestPlanReviewDialog({ plan, onClose, onSubmit }: ReviewProps) {
+  const [signing, setSigning] = useState<ESignatureStatus | null>(null);
+  useEffect(() => {
+    if (!plan) return;
+    let cancelled = false;
+    fetchESignatureStatus().then((status) => {
+      if (!cancelled) setSigning(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [plan]);
+
   return (
     <ReviewDecisionDialog
       open={Boolean(plan)}
       title="Review test plan"
       itemName={plan?.name ?? ''}
+      signing={signing}
       details={
         <Box>
           <Typography variant="subtitle2" color="text.secondary">

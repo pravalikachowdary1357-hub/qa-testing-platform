@@ -17,6 +17,7 @@ import { CompleteTestPlanDto, ReviewTestPlanDto } from './dto/review-test-plan.d
 import type { TestPlanGovernanceDto } from './dto/test-plan-governance.dto';
 import { OPEN_DEFECT_STATUSES } from '../defects/defect-status';
 import { notifySubmittedForApproval } from '../notifications/notification-events';
+import { ESignaturesService } from '../e-signatures/e-signatures.service';
 
 const RELEASE_REF_SELECT = { select: { id: true, name: true, version: true } };
 const TEST_PLAN_INCLUDE = {
@@ -42,7 +43,7 @@ const REVIEW_STATUS: Record<ReviewTestPlanDto['decision'], TestPlanStatus> = {
 
 // Editing any of these on an approved plan changes what was approved, so
 // the plan goes back to In Review for re-approval.
-const APPROVED_CONTENT_FIELDS = [
+export const APPROVED_CONTENT_FIELDS = [
   'name',
   'description',
   'isMaster',
@@ -59,6 +60,13 @@ const APPROVED_CONTENT_FIELDS = [
   'startDate',
   'endDate',
 ] as const;
+
+// The content an approver signs: the approved fields plus the plan's identity.
+export function signedTestPlanContent(plan: Record<string, unknown>): Record<string, unknown> {
+  const content: Record<string, unknown> = { id: plan.id, productId: plan.productId };
+  for (const field of APPROVED_CONTENT_FIELDS) content[field] = plan[field] ?? null;
+  return content;
+}
 
 function governanceData(dto: TestPlanGovernanceDto) {
   return {
@@ -103,6 +111,7 @@ export class TestPlansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
+    private readonly eSignatures: ESignaturesService,
   ) {}
 
   findAll(productId: string | undefined, actorOrganizationId: string | null) {
@@ -381,7 +390,7 @@ export class TestPlansService {
       dto.comment,
       actor,
     );
-    return this.prisma.testPlan.update({
+    const updatePlan = this.prisma.testPlan.update({
       where: { id },
       data: {
         status: next,
@@ -391,6 +400,37 @@ export class TestPlansService {
       },
       include: TEST_PLAN_INCLUDE,
     });
+
+    // Electronic signature on approval, only when ESIGN_ENABLED=true.
+    // The approval and the signature are saved together or not at all.
+    if (dto.decision === 'APPROVED' && this.eSignatures.featureEnabled()) {
+      const signer = await this.eSignatures.verifySigner(actor.id, dto.signature);
+      const target = {
+        organizationId: plan.product.organizationId ?? null,
+        entityType: 'TestPlan',
+        entityId: plan.id,
+        action: 'APPROVE',
+        content: signedTestPlanContent(plan as unknown as Record<string, unknown>),
+      };
+      const [updated] = await this.prisma.$transaction([
+        updatePlan,
+        this.eSignatures.buildCreate(target, signer, dto.signature!),
+        this.eSignatures.buildAudit(target, signer, dto.signature!, `test plan "${plan.name}"`),
+      ]);
+      return updated;
+    }
+    return updatePlan;
+  }
+
+  // Electronic signatures on one plan, with a check that the plan still
+  // matches what was signed.
+  async signatures(id: string, actor: AuthenticatedUser) {
+    const plan = await this.findOne(id, actor.organizationId);
+    return this.eSignatures.listFor(
+      'TestPlan',
+      id,
+      signedTestPlanContent(plan as unknown as Record<string, unknown>),
+    );
   }
 
   // Test Manager sign-off that the plan's completion criteria are met.

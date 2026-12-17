@@ -1435,6 +1435,33 @@ model Session {
   @@map("sessions")
 }
 
+// Electronic signatures (switch ESIGN_ENABLED). Append-only: the app has no
+// update or delete path. The signer's name, email and role are copied at
+// signing time so the record stays readable if the user is later changed.
+// contentHash = SHA-256 of the signed record's content; signatureHash binds
+// signer + meaning + time + contentHash, so any later edit can be detected.
+model ElectronicSignature {
+  id             String   @id @default(uuid())
+  organizationId String?  @map("organization_id")
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id")
+  action         String
+  meaning        String
+  reason         String?
+  signerUserId   String   @map("signer_user_id")
+  signerName     String   @map("signer_name")
+  signerEmail    String   @map("signer_email")
+  signerRole     String   @map("signer_role")
+  method         String
+  contentHash    String   @map("content_hash")
+  signatureHash  String   @map("signature_hash")
+  signedAt       DateTime @default(now()) @map("signed_at") @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([signerUserId])
+  @@map("electronic_signatures")
+}
+
 model AuditLog {
   id          String   @id @default(uuid())
   actorUserId String?  @map("actor_user_id")

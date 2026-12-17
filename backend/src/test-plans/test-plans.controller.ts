@@ -86,6 +86,12 @@ export class TestPlansController {
     return this.testPlansService.review(id, dto, actor);
   }
 
+  @Get(':id/signatures')
+  @RequirePermission('test_plans:read')
+  signatures(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
+    return this.testPlansService.signatures(id, actor);
+  }
+
   @Post(':id/complete')
   @RequirePermission('test_plans:approve')
   complete(

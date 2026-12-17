@@ -6,6 +6,7 @@ import type {
   TestPlanSummaryReport,
   UpdateTestPlanPayload,
 } from '../types/testPlan';
+import type { ApiElectronicSignature, SignatureInput } from '../types/eSignature';
 import type { ImportResultSummary } from '../components/common/ImportResultDialog';
 
 export function fetchTestPlans(productId?: string): Promise<ApiTestPlan[]> {
@@ -51,11 +52,20 @@ export function reviewTestPlan(
   id: string,
   decision: TestPlanReviewDecision,
   comment?: string,
+  signature?: SignatureInput,
 ): Promise<ApiTestPlan> {
   return apiFetch<ApiTestPlan>(`/test-plans/${id}/review`, {
     method: 'POST',
-    body: JSON.stringify({ decision, ...(comment ? { comment } : {}) }),
+    body: JSON.stringify({
+      decision,
+      ...(comment ? { comment } : {}),
+      ...(signature ? { signature } : {}),
+    }),
   });
+}
+
+export function fetchTestPlanSignatures(id: string): Promise<ApiElectronicSignature[]> {
+  return apiFetch<ApiElectronicSignature[]>(`/test-plans/${id}/signatures`);
 }
 
 export function completeTestPlan(

@@ -17,6 +17,7 @@ import { fetchTestPlan } from '../../api/testPlans';
 import { ApiError } from '../../api/client';
 import type { ApiTestPlan, TestPlanPriority, TestPlanStatus } from '../../types/testPlan';
 import { TestPlanGovernanceSummary } from './TestPlanGovernanceSummary';
+import { TestPlanSignatures } from './TestPlanSignatures';
 
 const STATUS_LABELS: Record<string, TestPlanStatus> = {
   DRAFT: 'Draft',
@@ -156,6 +157,8 @@ export function TestPlanDetailDialog({ testPlanId, onClose }: TestPlanDetailDial
             </Box>
 
             <TestPlanGovernanceSummary plan={testPlan} />
+
+            <TestPlanSignatures testPlanId={testPlan.id} />
 
             <Stack direction="row" spacing={4}>
               <Box>

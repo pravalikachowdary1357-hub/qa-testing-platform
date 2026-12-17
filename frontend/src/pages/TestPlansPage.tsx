@@ -249,9 +249,13 @@ export function TestPlansPage() {
     setSnackbar({ message: 'Test plan updated.', severity: 'success' });
   };
 
-  const handleReview = async (decision: Parameters<typeof reviewTestPlan>[1], comment: string) => {
+  const handleReview = async (
+    decision: Parameters<typeof reviewTestPlan>[1],
+    comment: string,
+    signature?: Parameters<typeof reviewTestPlan>[3],
+  ) => {
     if (!reviewingPlan) return;
-    await reviewTestPlan(reviewingPlan.id, decision, comment || undefined);
+    await reviewTestPlan(reviewingPlan.id, decision, comment || undefined, signature);
     await loadTestPlans();
     setSnackbar({
       message: decision === 'APPROVED' ? 'Test plan approved.' : 'Decision saved; plan moved back to Draft.',

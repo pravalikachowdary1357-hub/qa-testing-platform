@@ -44,6 +44,7 @@ import { TestTemplatesModule } from './test-templates/test-templates.module';
 import { TargetsModule } from './targets/targets.module';
 import { CredentialsModule } from './credentials/credentials.module';
 import { ExecutionModule } from './execution/execution.module';
+import { ESignaturesModule } from './e-signatures/e-signatures.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { ExecutionModule } from './execution/execution.module';
     TargetsModule,
     CredentialsModule,
     ExecutionModule,
+    ESignaturesModule,
     OrganizationsModule,
     OrganizationDocumentsModule,
     BusinessUnitsModule,
