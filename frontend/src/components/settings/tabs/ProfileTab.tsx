@@ -18,6 +18,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { updateOwnProfile } from '../../../api/users';
 import { changePassword, fetchSessions, revokeSession } from '../../../api/auth';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { MfaSection } from '../MfaSection';
 import type { ApiSession } from '../../../types/auth';
 
 export function ProfileTab() {
@@ -199,6 +200,8 @@ export function ProfileTab() {
           </Box>
         </Stack>
       </Paper>
+
+      <MfaSection />
 
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>

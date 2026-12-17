@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { setAuthToken, setUnauthorizedHandler } from '../api/client';
-import { fetchCurrentUser, login as loginRequest, logout as logoutRequest } from '../api/auth';
+import { fetchCurrentUser, login as loginRequest, logout as logoutRequest, verifyMfa } from '../api/auth';
 import type { ApiCurrentUser } from '../types/auth';
 
 const STORAGE_KEY = 'testsphere.auth.token';
@@ -9,7 +9,9 @@ const STORAGE_KEY = 'testsphere.auth.token';
 interface AuthContextValue {
   user: ApiCurrentUser | null;
   authLoading: boolean;
-  login: (email: string, password: string, remember?: boolean) => Promise<void>;
+  // Resolves 'mfa' when the account needs a two-step code: call completeMfa next.
+  login: (email: string, password: string, remember?: boolean) => Promise<'done' | 'mfa'>;
+  completeMfa: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
   refresh: () => Promise<void>;
@@ -33,6 +35,7 @@ function clearStoredToken(): void {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<ApiCurrentUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const pendingMfa = useRef<{ token: string; remember: boolean } | null>(null);
 
   const clearSession = () => {
     clearStoredToken();
@@ -64,8 +67,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authLoading,
       login: async (email, password, remember = true) => {
         const response = await loginRequest(email, password);
+        if ('mfaRequired' in response) {
+          pendingMfa.current = { token: response.mfaToken, remember };
+          return 'mfa';
+        }
         clearStoredToken();
         (remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, response.token);
+        setAuthToken(response.token);
+        setUser(response.user);
+        return 'done';
+      },
+      completeMfa: async (code) => {
+        const pending = pendingMfa.current;
+        if (!pending) throw new Error('Please sign in again.');
+        const response = await verifyMfa(pending.token, code);
+        pendingMfa.current = null;
+        clearStoredToken();
+        (pending.remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, response.token);
         setAuthToken(response.token);
         setUser(response.user);
       },

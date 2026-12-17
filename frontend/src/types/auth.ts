@@ -16,6 +16,26 @@ export interface LoginResponse {
   user: ApiCurrentUser;
 }
 
+// Returned instead of a session when the account also needs a two-step code.
+export interface MfaRequiredResponse {
+  mfaRequired: true;
+  mfaToken: string;
+}
+
+export type LoginResult = LoginResponse | MfaRequiredResponse;
+
+export interface ApiMfaStatus {
+  featureEnabled: boolean;
+  enabled: boolean;
+  enabledAt: string | null;
+  backupCodesLeft: number;
+}
+
+export interface ApiMfaSetup {
+  secret: string;
+  otpauthUrl: string;
+}
+
 export interface ApiSession {
   id: string;
   createdAt: string;

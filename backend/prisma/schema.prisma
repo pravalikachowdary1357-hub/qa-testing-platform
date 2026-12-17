@@ -1378,6 +1378,15 @@ model User {
   organizationId            String?    @map("organization_id")
   emailNotificationsEnabled Boolean    @default(true) @map("email_notifications_enabled")
   lastLoginAt               DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  // Two-step sign-in (MFA). Only used when MFA_ENABLED=true. The secret is
+  // stored encrypted with the credential-vault key; backup codes are stored
+  // only as hashes. All nullable, so existing users are unaffected.
+  mfaSecret                 String?    @map("mfa_secret")
+  mfaEnabledAt              DateTime?  @map("mfa_enabled_at") @db.Timestamptz(3)
+  mfaBackupCodes            String?    @map("mfa_backup_codes")
+  mfaLastStep               Int?       @map("mfa_last_step")
+  mfaFailedAttempts         Int        @default(0) @map("mfa_failed_attempts")
+  mfaLockedUntil            DateTime?  @map("mfa_locked_until") @db.Timestamptz(3)
   createdAt                 DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                 DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 

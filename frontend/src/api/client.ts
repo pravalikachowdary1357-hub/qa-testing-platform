@@ -40,7 +40,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   });
 
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login') {
+    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/mfa/verify') {
       onUnauthorized?.();
     }
     throw new ApiError(await extractErrorMessage(response, path), response.status);

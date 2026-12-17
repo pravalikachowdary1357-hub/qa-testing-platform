@@ -14,12 +14,31 @@ import {
   hashSessionToken,
 } from './password.util';
 import { AuthenticatedUser } from './current-user.decorator';
+import { MfaService } from './mfa/mfa.service';
+import { MfaVerifyDto } from './dto/mfa.dto';
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  status: string;
+  roleId: string;
+  organizationId: string | null;
+  emailNotificationsEnabled: boolean;
+  role: {
+    name: string;
+    rolePermissions: { permission: { key: string } }[];
+  };
+}
+
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mfa: MfaService,
+  ) {}
 
   async login(dto: LoginDto, userAgent: string | undefined) {
     const user = await this.prisma.user.findUnique({
@@ -54,6 +73,39 @@ export class AuthService {
       throw new UnauthorizedException('This account has been deactivated.');
     }
 
+    // Two-step sign-in: password was right, but this account also needs a
+    // code. No session is created yet. Only when MFA_ENABLED=true.
+    if (this.mfa.isRequiredFor(user)) {
+      return { mfaRequired: true as const, mfaToken: this.mfa.createChallenge(user.id) };
+    }
+
+    return this.startSession(user, userAgent);
+  }
+
+  /** Second step of a two-step sign-in: finishes the login with a code. */
+  async verifyMfa(dto: MfaVerifyDto, userAgent: string | undefined) {
+    const userId = this.mfa.readChallenge(dto.mfaToken);
+    try {
+      await this.mfa.checkCode(userId, dto.code);
+    } catch (error) {
+      await this.recordSignIn(userId, 'login-failed', 'Failed sign-in (wrong two-step code)', userAgent);
+      throw error;
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        role: {
+          include: { rolePermissions: { include: { permission: true } } },
+        },
+      },
+    });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This account has been deactivated.');
+    }
+    return this.startSession(user, userAgent);
+  }
+
+  private async startSession(user: SessionUser, userAgent: string | undefined) {
     const token = generateSessionToken();
     await this.prisma.session.create({
       data: {

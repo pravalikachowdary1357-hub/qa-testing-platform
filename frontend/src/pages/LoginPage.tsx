@@ -149,7 +149,7 @@ const FEATURE_PILLS = [
 ];
 
 export function LoginPage() {
-  const { user, authLoading, login } = useAuth();
+  const { user, authLoading, login, completeMfa } = useAuth();
   const [searchParams] = useSearchParams();
   const [view, setView] = useState<'signin' | 'demo'>(searchParams.get('demo') ? 'demo' : 'signin');
   const [email, setEmail] = useState('');
@@ -159,6 +159,8 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [mfaStep, setMfaStep] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
 
   if (!authLoading && user) {
     return <Navigate to="/" replace />;
@@ -168,7 +170,11 @@ export function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await login(loginEmail, loginPassword, rememberSession);
+      const result = await login(loginEmail, loginPassword, rememberSession);
+      if (result === 'mfa') {
+        setMfaCode('');
+        setMfaStep(true);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to sign in.');
     } finally {
@@ -176,8 +182,24 @@ export function LoginPage() {
     }
   };
 
+  const doMfa = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await completeMfa(mfaCode);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'That code is not correct.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (mfaStep) {
+      void doMfa();
+      return;
+    }
     void doLogin(email, password, remember);
   };
 
@@ -339,6 +361,38 @@ export function LoginPage() {
 
                 {error && <Alert severity="error">{error}</Alert>}
 
+                {mfaStep && (
+                  <>
+                    <Alert severity="info">
+                      Enter the 6-digit code from your authenticator app. Lost your phone? Use one of your backup codes.
+                    </Alert>
+                    <TextField
+                      label="Code"
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      autoFocus
+                      fullWidth
+                      required
+                      autoComplete="one-time-code"
+                      slotProps={{ htmlInput: { maxLength: 16 } }}
+                    />
+                    <Link
+                      component="button"
+                      type="button"
+                      variant="body2"
+                      underline="hover"
+                      onClick={() => {
+                        setMfaStep(false);
+                        setMfaCode('');
+                        setError(null);
+                      }}
+                    >
+                      Back to password
+                    </Link>
+                  </>
+                )}
+
+                {!mfaStep && (<>
                 <TextField
                   label="Email"
                   type="email"
@@ -410,6 +464,7 @@ export function LoginPage() {
                     Forgot password?
                   </Link>
                 </Stack>
+                </>)}
 
                 <Button
                   type="submit"
@@ -421,7 +476,7 @@ export function LoginPage() {
                   fullWidth
                   sx={{ py: 1.25, fontWeight: 600 }}
                 >
-                  {submitting ? 'Signing in…' : 'Sign In'}
+                  {submitting ? 'Signing in…' : mfaStep ? 'Verify' : 'Sign In'}
                 </Button>
 
                 <Button
