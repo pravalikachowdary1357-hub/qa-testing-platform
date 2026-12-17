@@ -225,6 +225,12 @@ async function runBrowserJob(
   const firstFailure = result.errorMessage ?? result.checks.find((c) => !c.passed)?.detail;
   await log(result.status === 'PASSED' ? 'INFO' : 'WARN',
     `${result.status === 'PASSED' ? 'Passed' : 'Failed'}: ${result.checks.filter((c) => c.passed).length}/${result.checks.length} checks, status ${result.httpStatus ?? '-'}, ${result.blockedRequests.length} blocked request(s), ${result.durationMs} ms`);
+  if (result.loadMs != null) await log('INFO', `Page load ${result.loadMs} ms`);
+  if (result.security) {
+    await log(result.security.missing.length > 0 ? 'WARN' : 'INFO',
+      result.security.missing.length > 0 ? `Security headers missing: ${result.security.missing.join(', ')}` : 'All recommended security headers are present');
+    for (const note of result.security.notes) await log('WARN', note);
+  }
   await client.call(`/jobs/${jobId}/complete`, {
     status: result.status === 'PASSED' ? 'SUCCEEDED' : 'FAILED',
     result,

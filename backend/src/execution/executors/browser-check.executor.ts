@@ -1,4 +1,5 @@
 import { assertPublicHttpUrl, type OutboundPolicy } from '../../common/safe-fetch.util';
+import { analyzeSecurityHeaders, type SecurityHeaderReport } from './security-headers';
 
 // One "browser check": open a page in headless Chromium, verify a few simple
 // things, keep a screenshot. Runs ONLY inside the worker. Playwright is loaded
@@ -39,6 +40,10 @@ export interface BrowserRunResult {
   consoleMessages: string[];
   blockedRequests: string[];
   failedRequestCount: number;
+  /** Time the page took to load (navigation only), in milliseconds. Informational, never fails the check. */
+  loadMs?: number | null;
+  /** Passive look at the security headers the page sent. Informational, never fails the check. */
+  security?: SecurityHeaderReport | null;
   durationMs: number;
   errorMessage: string | null;
 }
@@ -111,7 +116,7 @@ export async function executeBrowserCheck(spec: BrowserRunSpec, options: Browser
   const started = Date.now();
   const result: BrowserRunResult = {
     status: 'ERROR', finalUrl: null, httpStatus: null, title: null, checks: [], consoleMessages: [],
-    blockedRequests: [], failedRequestCount: 0, durationMs: 0, errorMessage: null,
+    blockedRequests: [], failedRequestCount: 0, loadMs: null, security: null, durationMs: 0, errorMessage: null,
   };
   const finish = (screenshot: Buffer | null = null): BrowserRunOutput => {
     result.durationMs = Date.now() - started;
@@ -165,10 +170,18 @@ export async function executeBrowserCheck(spec: BrowserRunSpec, options: Browser
       result.failedRequestCount += 1;
     });
 
+    const navStarted = Date.now();
     const response = await page.goto(startUrl.toString(), { waitUntil: 'load', timeout: spec.timeoutMs ?? 30000 });
+    result.loadMs = Date.now() - navStarted;
     result.httpStatus = response ? response.status() : null;
     result.finalUrl = page.url();
     result.title = await page.title();
+    try {
+      const rawHeaders = response && typeof response.headers === 'function' ? (response.headers() as Record<string, string>) : null;
+      result.security = analyzeSecurityHeaders(rawHeaders, result.finalUrl);
+    } catch {
+      /* the security look is a bonus; it must never fail the check */
+    }
 
     // Checks. Status is always checked: a specific one if given, otherwise "not an error page".
     if (spec.expectedStatus != null) {

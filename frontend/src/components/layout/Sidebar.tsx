@@ -101,9 +101,11 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           sx={{
             borderRadius: 1.5,
             py: 0.75,
-            color: SIDEBAR.text,
-            '& .MuiListItemIcon-root': { color: SIDEBAR.text },
-            '&:hover': { bgcolor: SIDEBAR.hover },
+            color: '#fff',
+            // Green = AI is ON, red = AI is OFF, so the state is clear at a glance.
+            bgcolor: isAIOn() ? '#2e7d32' : '#c62828',
+            '& .MuiListItemIcon-root': { color: '#fff' },
+            '&:hover': { bgcolor: isAIOn() ? '#1b5e20' : '#b71c1c' },
           }}
         >
           <ListItemIcon sx={{ minWidth: 34 }}>

@@ -141,7 +141,11 @@ export function TestDataFormDialog({
             label="Test Case (optional)"
             fullWidth
             value={values.testCaseId}
-            helperText={testCases.length === 0 ? 'No test cases exist yet.' : ' '}
+            helperText={
+              testCases.length === 0
+                ? 'No test cases to link (none exist yet, or your role cannot view them). You can still save without one.'
+                : ' '
+            }
             onChange={(e) => setValues((prev) => ({ ...prev, testCaseId: e.target.value }))}
           >
             <MenuItem value={NO_TEST_CASE}>

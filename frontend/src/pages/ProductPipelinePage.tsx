@@ -50,7 +50,7 @@ const STAGE_ROUTE: Record<string, string> = {
   defects: '/defects',
   uat: '/uat',
   release: '/release-quality',
-  // Workflow 2 steps (only present when Workflow 2 is on)
+  // Target, run and evidence steps (shown when this feature is switched on)
   targets: '/test-targets',
   targetcheck: '/test-targets',
   runs: '/execution-center',
@@ -61,7 +61,7 @@ const STAGE_ROUTE: Record<string, string> = {
 
 const PHASES: { title: string; keys: string[] }[] = [
   { title: 'Plan', keys: ['requirements', 'plan', 'cases'] },
-  { title: 'Workflow 2: target, run and evidence', keys: ['targets', 'targetcheck', 'runs', 'worker', 'center'] },
+  { title: 'Target, run and evidence', keys: ['targets', 'targetcheck', 'runs', 'worker', 'center'] },
   { title: 'Test', keys: ['manual', 'api', 'automation', 'performance', 'security', 'database', 'defects', 'retest'] },
   { title: 'Release', keys: ['uat', 'release'] },
 ];

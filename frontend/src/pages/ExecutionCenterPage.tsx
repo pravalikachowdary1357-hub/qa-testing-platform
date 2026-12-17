@@ -42,6 +42,7 @@ export function ExecutionCenterPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -72,7 +73,12 @@ export function ExecutionCenterPage() {
       <PageHeader
         title="Execution Center"
         subtitle="Queued and finished test runs, with logs and evidence."
-        actions={canRun ? <Button variant="outlined" startIcon={<PlayArrowIcon />} onClick={() => setRunning(true)}>Run a test</Button> : undefined}
+        actions={(
+          <Stack direction="row" spacing={1}>
+            {currentProduct?.id && <Button variant="outlined" onClick={() => setReportOpen(true)}>Auto-scan report</Button>}
+            {canRun && <Button variant="outlined" startIcon={<PlayArrowIcon />} onClick={() => setRunning(true)}>Run a test</Button>}
+          </Stack>
+        )}
       />
       <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 180 }}>
@@ -115,6 +121,7 @@ export function ExecutionCenterPage() {
         onRunBrowser={(payload) => act(async () => { await queueBrowserCheck(payload); setRunning(false); }, 'Queued. A worker will open the page shortly.')}
         onRun={(kind, id) => act(async () => { await (kind === 'load' ? queueLoadTest(id) : kind === 'database' ? queueDatabaseTest(id) : queueApiTest(id)); setRunning(false); }, 'Queued. A worker will pick it up shortly.')} />
       {openId && <JobDialog id={openId} onClose={() => setOpenId(null)} />}
+      {reportOpen && currentProduct?.id && <AutoScanReportDialog productId={currentProduct.id} onClose={() => setReportOpen(false)} />}
       <Snackbar open={Boolean(message)} autoHideDuration={6000} onClose={() => setMessage(null)} message={message ?? ''} />
     </Box>
   );
@@ -162,7 +169,7 @@ function RunTestDialog(props: { open: boolean; productId?: string; canRunLoad: b
               <TextField fullWidth label="Page address" placeholder="https://staging.example.com/login" value={pageUrl} onChange={(e) => setPageUrl(e.target.value)} />
               <FormControlLabel
                 control={<Checkbox checked={discover} onChange={(e) => setDiscover(e.target.checked)} />}
-                label="Find the pages of this site instead (up to 15 pages, public pages only, no logins)"
+                label="Auto-scan: find the pages of this site first (up to 15 pages, public pages only, no logins)"
               />
               {!discover && (
                 <>
@@ -182,7 +189,7 @@ function RunTestDialog(props: { open: boolean; productId?: string; canRunLoad: b
             ? 'The run is added to the queue and a worker sends the load. Cancel stops it. The result is also saved in the performance test history.'
             : kind === 'browser'
               ? (discover
-                ? 'A worker opens the page and follows its links to other pages of the same site (never other sites, never logout or delete links, never with a login). When it finishes, open the run to queue a browser check for any page it found.'
+                ? 'A worker opens the page and follows its links to other pages of the same site (never other sites, never logout or delete links, never with a login). When it finishes, open the run and click "Check all pages found" to run a browser check on every page it found.'
                 : 'A worker opens the page in a real browser, checks it loads and (optionally) the title and text, and saves a screenshot as evidence. The page must be on a registered test target when the policy is enforced.')
               : kind === 'database'
               ? 'The run is added to the queue. A worker runs the read-only query on its own configured connection. The result is also saved in the database test history.'
@@ -213,6 +220,7 @@ function JobDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const [defectNote, setDefectNote] = useState<string | null>(null);
   const [queuedPages, setQueuedPages] = useState<string[]>([]);
   const [pageNote, setPageNote] = useState<string | null>(null);
+  const [checkingAll, setCheckingAll] = useState(false);
   const { hasPermission } = useAuth();
 
   useEffect(() => {
@@ -257,9 +265,50 @@ function JobDialog({ id, onClose }: { id: string; onClose: () => void }) {
             )}
           </Stack>
         )}
+        {job && job.type === 'BROWSER_TEST' && (job.result as { security?: unknown } | null | undefined)?.security != null && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="subtitle2">Speed and security headers</Typography>
+            <Typography variant="body2">
+              Page load: {(job.result as { loadMs?: number | null }).loadMs ?? '-'} ms
+            </Typography>
+            <Typography variant="body2">
+              Missing recommended headers: {((job.result as { security: { missing: string[] } }).security.missing.join(', ')) || 'none'}
+            </Typography>
+          </Box>
+        )}
         {job && job.type === 'BROWSER_TEST' && Array.isArray((job.result as { pages?: unknown } | null | undefined)?.pages) && (
           <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2">Pages found</Typography>
+            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+              <Typography variant="subtitle2" sx={{ flex: 1 }}>Pages found</Typography>
+              {job.productId && hasPermission('automation:execute') && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={checkingAll}
+                  onClick={async () => {
+                    const pages = (job.result as { pages: Array<{ url: string; error?: string }> }).pages
+                      .filter((p) => !p.error && !queuedPages.includes(p.url));
+                    if (pages.length === 0) { setPageNote('Every page found is already queued.'); return; }
+                    setCheckingAll(true);
+                    let queued = 0;
+                    const done: string[] = [];
+                    try {
+                      for (const p of pages) {
+                        await queueBrowserCheck({ productId: job.productId as string, url: p.url });
+                        done.push(p.url);
+                        queued += 1;
+                      }
+                      setPageNote(`Auto-scan: ${queued} browser check(s) queued. Watch them in the run list.`);
+                    } catch (e) {
+                      setPageNote(`Queued ${queued} of ${pages.length}. Stopped: ${e instanceof Error ? e.message : 'could not queue the next check'}. Click again later for the rest.`);
+                    } finally {
+                      setQueuedPages((q) => [...q, ...done]);
+                      setCheckingAll(false);
+                    }
+                  }}
+                >{checkingAll ? 'Queuing...' : 'Check all pages found'}</Button>
+              )}
+            </Stack>
             {pageNote && <Alert severity="info" sx={{ my: 1 }}>{pageNote}</Alert>}
             <Paper variant="outlined" sx={{ p: 1, maxHeight: 220, overflow: 'auto' }}>
               {((job.result as { pages: Array<{ url: string; status: number | null; title: string | null; error?: string }> }).pages).map((p) => (
@@ -304,6 +353,91 @@ function JobDialog({ id, onClose }: { id: string; onClose: () => void }) {
                 <Link component="button" onClick={() => void downloadEvidence(ev)}>{ev.fileName}</Link> · {(ev.sizeBytes / 1024).toFixed(1)} KB · sha256 {ev.sha256.slice(0, 12)}
               </Typography>
             ))}
+          </>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+interface ScanRow {
+  url: string;
+  status: number | null;
+  loadMs: number | null;
+  missing: string[] | null;
+  passed: boolean;
+  when: string;
+}
+
+/** One table of the most recent browser check of each page of the product: result, load time and missing security headers. */
+function AutoScanReportDialog({ productId, onClose }: { productId: string; onClose: () => void }) {
+  const [rows, setRows] = useState<ScanRow[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      try {
+        const list = await fetchExecutions({ productId });
+        const recent = list.filter((j) => j.type === 'BROWSER_TEST' && (j.status === 'SUCCEEDED' || j.status === 'FAILED')).slice(0, 25);
+        const full = await Promise.all(recent.map((j) => fetchExecution(j.id).catch(() => null)));
+        const seen = new Set<string>();
+        const out: ScanRow[] = [];
+        for (const j of full) {
+          const r = j?.result as { finalUrl?: string | null; httpStatus?: number | null; loadMs?: number | null; security?: { missing: string[] } | null; status?: string } | null | undefined;
+          if (!j || !r || !('httpStatus' in r)) continue; // skips page-discovery runs
+          const url = r.finalUrl ?? '(unknown page)';
+          if (seen.has(url)) continue; // newest run of each page only
+          seen.add(url);
+          out.push({ url, status: r.httpStatus ?? null, loadMs: r.loadMs ?? null, missing: r.security ? r.security.missing : null, passed: j.status === 'SUCCEEDED', when: j.createdAt });
+        }
+        if (!stop) setRows(out);
+      } catch (e) {
+        if (!stop) setErr(e instanceof Error ? e.message : 'Could not build the report');
+      }
+    })();
+    return () => { stop = true; };
+  }, [productId]);
+
+  const withLoad = (rows ?? []).filter((r) => r.loadMs != null);
+  const avgLoad = withLoad.length ? Math.round(withLoad.reduce((a, r) => a + (r.loadMs as number), 0) / withLoad.length) : null;
+  const passedCount = (rows ?? []).filter((r) => r.passed).length;
+  const weak = (rows ?? []).filter((r) => r.missing && r.missing.length > 0).length;
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
+      <DialogTitle>Auto-scan report</DialogTitle>
+      <DialogContent>
+        {err && <Alert severity="error">{err}</Alert>}
+        {!rows && !err && <CircularProgress />}
+        {rows && rows.length === 0 && (
+          <Alert severity="info">No browser checks with results yet. Run an Auto-scan, then click "Check all pages found".</Alert>
+        )}
+        {rows && rows.length > 0 && (
+          <>
+            <Typography variant="body2" sx={{ mb: 1 }}>
+              {rows.length} page(s) · {passedCount} passed · average load {avgLoad ?? '-'} ms · {weak} page(s) missing recommended security headers.
+              This is a passive look at what each page already sends. It is not a penetration test.
+            </Typography>
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
+                  <TableRow><TableCell>Page</TableCell><TableCell>Result</TableCell><TableCell>HTTP</TableCell><TableCell>Load (ms)</TableCell><TableCell>Missing security headers</TableCell></TableRow>
+                </TableHead>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.url}>
+                      <TableCell sx={{ wordBreak: 'break-all' }}>{r.url}</TableCell>
+                      <TableCell><Chip size="small" color={r.passed ? 'success' : 'error'} label={r.passed ? 'Passed' : 'Failed'} /></TableCell>
+                      <TableCell>{r.status ?? '-'}</TableCell>
+                      <TableCell>{r.loadMs ?? '-'}</TableCell>
+                      <TableCell>{r.missing === null ? 'Not measured (older run)' : r.missing.length === 0 ? 'None' : r.missing.join(', ')}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </>
         )}
       </DialogContent>

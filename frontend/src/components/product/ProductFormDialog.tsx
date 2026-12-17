@@ -239,7 +239,17 @@ export function ProductFormDialog({
                   fullWidth
                   value={values.organizationId}
                   onChange={(e) => handleOrganizationChange(e.target.value)}
+                  helperText={
+                    organizations.length === 0 && organizationsForbidden
+                      ? "You can't view the organization list, so it can't be changed here."
+                      : undefined
+                  }
+                  disabled={organizations.length === 0}
                 >
+                  {values.organizationId &&
+                    !organizations.some((o) => o.id === values.organizationId) && (
+                      <MenuItem value={values.organizationId}>Current organization</MenuItem>
+                    )}
                   {organizations.map((organization) => (
                     <MenuItem key={organization.id} value={organization.id}>
                       {organization.name}
