@@ -64,9 +64,10 @@ Requirements, Test Scenarios, Test Cases, Test Data, Environments, Test Targets,
 - Live database backed up before the push (58 tables, saved under `C:\Users\cool\.testsphere\backups\2026-12-17T11-32-35-843Z`). Temporary Prisma keys were created and should be deleted; the two permanent keys must stay.
 - Committed and pushed as `8c7b97d` ("Add optional two-step sign-in (MFA), off by default"). Backend deployment Ready on Vercel; the migration ran in that build.
 - Frontend deployed with `vercel --prod`. Tester login works; Profile shows the Two-Step Sign-In section.
-- `MFA_ENABLED=true` added in the Vercel backend project (Production, not Sensitive), then redeployed. The Profile page now shows the setup form ("Off" chip, "Your password" field).
-- **In progress**: enrolling the **Tester** account (password → setup key into Google/Microsoft Authenticator → 6-digit code → save 8 backup codes). Then test sign-out/in with a wrong code, a correct code, and a backup code (works once).
-- Not enabled for the System Administrator yet. Do that only after the Tester test passes, and save backup codes first.
+- `MFA_ENABLED=true` was added in the Vercel backend project, and Tester enrolled successfully with an authenticator app (backup codes saved on paper by Praveen).
+- **Current state: MFA is deployed but switched OFF.** Praveen's friends need to sign in for checking, so `MFA_ENABLED` was set back to `false` and the backend redeployed (17 Dec 2026). Confirmed: Tester signs in with a password only, no code step. Tester's enrolment data stays saved and works again if the switch goes back to `true`.
+- The full wrong-code / correct-code / backup-code sign-in checks were not completed before the switch was turned off. Do them before turning MFA back on for real users.
+- To turn on later: set `MFA_ENABLED=true` (Vercel backend, Production), redeploy, test with Tester first, then Test Manager, then the System Administrator (each saving 8 backup codes first).
 - Not verified: behaviour against real Prisma types in a cloud run was done with a stub only; the live enrolment flow is being tested now.
 
 **Rollback**: set `MFA_ENABLED=false` in Vercel and redeploy (instant off). Run the SQL rollback file only after the switch is off. For a locked-out account, ask Claude for a safe single-user MFA reset script (needs Praveen's yes before running).
@@ -84,7 +85,7 @@ These changes were deployed or used locally earlier but are not committed. Commi
 
 ## 6. Roadmap (build one by one, each behind its own switch, local first)
 
-1. **MFA** — deployed, Tester enrolment test in progress.
+1. **MFA** — built and deployed, currently switched OFF (see section 4). Re-test and enable later.
 2. **Electronic signatures** — next.
 3. **SSO**.
 4. **GitHub connector**, then **Jira**, then CI/CD.
@@ -155,6 +156,6 @@ powershell -ExecutionPolicy Bypass -File scripts\run-live-worker.ps1 -Browser
 ## 10. How to resume in a new Claude account
 
 1. Give the new Claude this file and `TESTSPHERE_HANDOFF.md` from the repo (the latter predates the 18-step pipeline, Auto-scan and MFA).
-2. Tell it the current step: "Finish the MFA test on the Tester account, then start electronic signatures."
+2. Tell it the current step: "MFA is built and switched off. Start electronic signatures next, local build, ask before deploy."
 3. Project docs and memory in the old Claude account do not move automatically. The six project docs (live rollout status, phase 0/1 status, sample run results, 403 bug fixes, development blueprint, system administrator status) should be downloaded or copied across if still needed.
 4. Repeat section 8 to the new Claude at the start, since it has no memory of the earlier rules.
