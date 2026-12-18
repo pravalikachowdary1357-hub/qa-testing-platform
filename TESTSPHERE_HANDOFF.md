@@ -1,3 +1,5 @@
+> **Update 17 Dec 2026:** this file is older. The current state (18-step pipeline, Auto-scan, security-header report, MFA built and switched off, next step electronic signatures) is in `TESTSPHERE_FULL_SUMMARY.md` in this folder. Read that file first.
+
 # TestSphere – full handoff summary (13 Dec 2026)
 
 Give this file plus the code folder to the new Claude chat. No secrets are in it.

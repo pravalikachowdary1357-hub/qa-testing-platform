@@ -16,6 +16,10 @@ import {
 } from '../api/execution';
 import type { BrowserCheckPayload } from '../api/execution';
 import type { ExecutionEvidence, ExecutionJobLog, ExecutionJobSummary, ExecutionStatus } from '../types/execution';
+import { exportToCsvWithAudit } from '../utils/csvExport';
+import type { CsvColumn } from '../utils/csvExport';
+import { exportColumnsReport } from '../utils/qmicsReport';
+import { useReportHeader } from '../utils/useReportHeader';
 
 const TONE: Record<ExecutionStatus, 'default' | 'info' | 'success' | 'error' | 'warning'> = {
   QUEUED: 'default', RUNNING: 'info', SUCCEEDED: 'success', FAILED: 'error', CANCELLED: 'warning', TIMED_OUT: 'error',
@@ -370,10 +374,43 @@ interface ScanRow {
   when: string;
 }
 
+// Columns shared by the Auto-scan report's CSV and QMICS Excel downloads.
+const SCAN_COLUMNS: CsvColumn<ScanRow>[] = [
+  { header: 'Page', value: (r) => r.url },
+  { header: 'Result', value: (r) => (r.passed ? 'Passed' : 'Failed') },
+  { header: 'HTTP Status', value: (r) => r.status ?? '' },
+  { header: 'Load (ms)', value: (r) => r.loadMs ?? '' },
+  {
+    header: 'Missing Security Headers',
+    value: (r) => (r.missing === null ? 'Not measured (older run)' : r.missing.length === 0 ? 'None' : r.missing.join(', ')),
+  },
+  { header: 'Checked At', value: (r) => new Date(r.when).toLocaleString() },
+];
+
 /** One table of the most recent browser check of each page of the product: result, load time and missing security headers. */
 function AutoScanReportDialog({ productId, onClose }: { productId: string; onClose: () => void }) {
   const [rows, setRows] = useState<ScanRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const reportHeader = useReportHeader('Auto-scan');
+
+  const exportCsv = () => {
+    if (rows?.length) exportToCsvWithAudit('Report:Auto-scan', 'auto-scan-report.csv', rows, SCAN_COLUMNS);
+  };
+  const exportExcel = () => {
+    if (!rows?.length) return;
+    exportColumnsReport(
+      { ...reportHeader, testType: 'Browser / Auto-scan' },
+      {
+        title: 'Auto-scan Report',
+        sheetName: 'Auto-scan Report',
+        tableTitle: 'AUTO-SCAN PAGE RESULTS',
+        filenamePrefix: 'auto-scan-report',
+        entityType: 'Report:Auto-scan',
+      },
+      rows,
+      SCAN_COLUMNS,
+    );
+  };
 
   useEffect(() => {
     let stop = false;
@@ -441,7 +478,11 @@ function AutoScanReportDialog({ productId, onClose }: { productId: string; onClo
           </>
         )}
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+      <DialogActions>
+        <Button onClick={exportCsv} disabled={!rows?.length}>Export CSV</Button>
+        <Button onClick={exportExcel} disabled={!rows?.length}>Export Report</Button>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }
