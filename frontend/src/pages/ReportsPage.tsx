@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Tab, Tabs } from '@mui/material';
 import InsightsIcon from '@mui/icons-material/Insights';
 import PlayCircleIcon from '@mui/icons-material/PlayCircle';
@@ -13,6 +14,8 @@ import SecurityIcon from '@mui/icons-material/Security';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import LanguageIcon from '@mui/icons-material/Language';
+import StorageIcon from '@mui/icons-material/Storage';
+import ReplayIcon from '@mui/icons-material/Replay';
 import { PageHeader } from '../components/common/PageHeader';
 import { OverviewTab } from '../components/reports/tabs/OverviewTab';
 import { TestExecutionTab } from '../components/reports/tabs/TestExecutionTab';
@@ -25,6 +28,8 @@ import { ApiTestingTab } from '../components/reports/tabs/ApiTestingTab';
 import { PerformanceTab } from '../components/reports/tabs/PerformanceTab';
 import { SecurityTab } from '../components/reports/tabs/SecurityTab';
 import { BrowserTab } from '../components/reports/tabs/BrowserTab';
+import { DatabaseTab } from '../components/reports/tabs/DatabaseTab';
+import { RetestTab } from '../components/reports/tabs/RetestTab';
 import { UatTab } from '../components/reports/tabs/UatTab';
 import { ReleaseQualityTab } from '../components/reports/tabs/ReleaseQualityTab';
 import { fetchProducts } from '../api/products';
@@ -32,26 +37,40 @@ import { fetchEnvironments } from '../api/environments';
 import type { ApiProduct } from '../types/product';
 import type { ApiEnvironment } from '../types/environment';
 
-const TABS = [
-  { label: 'Overview', icon: InsightsIcon },
-  { label: 'Test Execution', icon: PlayCircleIcon },
-  { label: 'Test Case Status', icon: FactCheckIcon },
-  { label: 'Requirement Coverage', icon: AssignmentIcon },
-  { label: 'Traceability', icon: TimelineIcon },
-  { label: 'Defects', icon: BugReportIcon },
-  { label: 'Automation', icon: SmartToyIcon },
-  { label: 'API Testing', icon: ApiIcon },
-  { label: 'Performance', icon: SpeedIcon },
-  { label: 'Security', icon: SecurityIcon },
-  { label: 'Browser', icon: LanguageIcon },
-  { label: 'UAT', icon: HowToRegIcon },
-  { label: 'Release Quality', icon: VerifiedIcon },
+// Each tab has a short key so other pages (the Product Pipeline) can link
+// straight to one report: /reports?tab=database. The report opens for the
+// product selected in the header.
+const REPORT_TABS = [
+  { key: 'overview', label: 'Overview', icon: InsightsIcon },
+  { key: 'execution', label: 'Test Execution', icon: PlayCircleIcon },
+  { key: 'cases', label: 'Test Case Status', icon: FactCheckIcon },
+  { key: 'coverage', label: 'Requirement Coverage', icon: AssignmentIcon },
+  { key: 'traceability', label: 'Traceability', icon: TimelineIcon },
+  { key: 'defects', label: 'Defects', icon: BugReportIcon },
+  { key: 'automation', label: 'Automation', icon: SmartToyIcon },
+  { key: 'api', label: 'API Testing', icon: ApiIcon },
+  { key: 'performance', label: 'Performance', icon: SpeedIcon },
+  { key: 'security', label: 'Security', icon: SecurityIcon },
+  { key: 'browser', label: 'Browser', icon: LanguageIcon },
+  { key: 'database', label: 'Database', icon: StorageIcon },
+  { key: 'retest', label: 'Retesting', icon: ReplayIcon },
+  { key: 'uat', label: 'UAT', icon: HowToRegIcon },
+  { key: 'release', label: 'Release Quality', icon: VerifiedIcon },
 ] as const;
 
+
+
 export function ReportsPage() {
-  const [tab, setTab] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = REPORT_TABS.findIndex((t) => t.key === searchParams.get('tab'));
+  const [tab, setTab] = useState(requested >= 0 ? requested : 0);
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [environments, setEnvironments] = useState<ApiEnvironment[]>([]);
+
+  // Follow the link if the address changes while the page is open.
+  useEffect(() => {
+    if (requested >= 0) setTab(requested);
+  }, [requested]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +89,12 @@ export function ReportsPage() {
     };
   }, []);
 
+  const key = REPORT_TABS[tab].key;
+  const changeTab = (value: number) => {
+    setTab(value);
+    setSearchParams({ tab: REPORT_TABS[value].key }, { replace: true });
+  };
+
   return (
     <>
       <PageHeader
@@ -79,29 +104,31 @@ export function ReportsPage() {
 
       <Tabs
         value={tab}
-        onChange={(_, value) => setTab(value)}
+        onChange={(_, value) => changeTab(value)}
         variant="scrollable"
         scrollButtons="auto"
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
-        {TABS.map((t) => (
-          <Tab key={t.label} label={t.label} icon={<t.icon fontSize="small" />} iconPosition="start" />
+        {REPORT_TABS.map((t) => (
+          <Tab key={t.key} label={t.label} icon={<t.icon fontSize="small" />} iconPosition="start" />
         ))}
       </Tabs>
 
-      {tab === 0 && <OverviewTab products={products} />}
-      {tab === 1 && <TestExecutionTab products={products} environments={environments} />}
-      {tab === 2 && <TestCaseStatusTab products={products} />}
-      {tab === 3 && <RequirementCoverageTab products={products} />}
-      {tab === 4 && <TraceabilityTab products={products} />}
-      {tab === 5 && <DefectsTab products={products} environments={environments} />}
-      {tab === 6 && <AutomationTab products={products} environments={environments} />}
-      {tab === 7 && <ApiTestingTab products={products} environments={environments} />}
-      {tab === 8 && <PerformanceTab products={products} environments={environments} />}
-      {tab === 9 && <SecurityTab products={products} environments={environments} />}
-      {tab === 10 && <BrowserTab products={products} />}
-      {tab === 11 && <UatTab products={products} />}
-      {tab === 12 && <ReleaseQualityTab products={products} environments={environments} />}
+      {key === 'overview' && <OverviewTab products={products} />}
+      {key === 'execution' && <TestExecutionTab products={products} environments={environments} />}
+      {key === 'cases' && <TestCaseStatusTab products={products} />}
+      {key === 'coverage' && <RequirementCoverageTab products={products} />}
+      {key === 'traceability' && <TraceabilityTab products={products} />}
+      {key === 'defects' && <DefectsTab products={products} environments={environments} />}
+      {key === 'automation' && <AutomationTab products={products} environments={environments} />}
+      {key === 'api' && <ApiTestingTab products={products} environments={environments} />}
+      {key === 'performance' && <PerformanceTab products={products} environments={environments} />}
+      {key === 'security' && <SecurityTab products={products} environments={environments} />}
+      {key === 'browser' && <BrowserTab products={products} />}
+      {key === 'database' && <DatabaseTab products={products} />}
+      {key === 'retest' && <RetestTab products={products} />}
+      {key === 'uat' && <UatTab products={products} />}
+      {key === 'release' && <ReleaseQualityTab products={products} environments={environments} />}
     </>
   );
 }

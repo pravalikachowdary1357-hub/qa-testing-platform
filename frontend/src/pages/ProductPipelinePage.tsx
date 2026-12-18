@@ -23,6 +23,8 @@ import { PageHeader } from '../components/common/PageHeader';
 import { fetchProductPipeline } from '../api/productPipeline';
 import type { ProductPipeline, ProductPipelineRow, StageState } from '../api/productPipeline';
 import { useProductContext } from '../context/ProductContext';
+import { useAuth } from '../context/AuthContext';
+import { ProductReportsPanel } from '../components/reports/ProductReportsPanel';
 import { isAIOn } from '../ai/aiSwitch';
 import { adviseStage, topPriorities } from '../ai/pipelineAdvisor';
 
@@ -117,6 +119,7 @@ function StepCircle({ n, state }: { n: number; state: StageState }) {
 
 export function ProductPipelinePage() {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
   const { products, setCurrentProduct } = useProductContext();
   const [data, setData] = useState<ProductPipeline | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -172,9 +175,14 @@ export function ProductPipelinePage() {
   }, [data, sorted]);
 
   const openStage = (p: ProductPipelineRow, stageKey: string) => {
+    openPath(p, STAGE_ROUTE[stageKey] ?? '/');
+  };
+
+  // Select the product first, so the page or report opens for this product.
+  const openPath = (p: ProductPipelineRow, path: string) => {
     const target = products.find((x) => x.id === p.productId);
     if (target) setCurrentProduct(target);
-    navigate(STAGE_ROUTE[stageKey] ?? '/');
+    navigate(path);
   };
 
   const tiles: { label: string; value: number; color: string }[] = [
@@ -436,6 +444,11 @@ export function ProductPipelinePage() {
                     </Box>
                   ))}
                   <Typography variant="caption" color="text.secondary">Click any step to open its work for this product.</Typography>
+                  <ProductReportsPanel
+                    product={selected}
+                    canOpenReports={hasPermission('reports:read')}
+                    onOpen={(path) => openPath(selected, path)}
+                  />
                 </>
               )}
             </Paper>
