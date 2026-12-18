@@ -12,6 +12,7 @@ import SpeedIcon from '@mui/icons-material/Speed';
 import SecurityIcon from '@mui/icons-material/Security';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import VerifiedIcon from '@mui/icons-material/Verified';
+import LanguageIcon from '@mui/icons-material/Language';
 import { PageHeader } from '../components/common/PageHeader';
 import { OverviewTab } from '../components/reports/tabs/OverviewTab';
 import { TestExecutionTab } from '../components/reports/tabs/TestExecutionTab';
@@ -23,6 +24,7 @@ import { AutomationTab } from '../components/reports/tabs/AutomationTab';
 import { ApiTestingTab } from '../components/reports/tabs/ApiTestingTab';
 import { PerformanceTab } from '../components/reports/tabs/PerformanceTab';
 import { SecurityTab } from '../components/reports/tabs/SecurityTab';
+import { BrowserTab } from '../components/reports/tabs/BrowserTab';
 import { UatTab } from '../components/reports/tabs/UatTab';
 import { ReleaseQualityTab } from '../components/reports/tabs/ReleaseQualityTab';
 import { fetchProducts } from '../api/products';
@@ -41,6 +43,7 @@ const TABS = [
   { label: 'API Testing', icon: ApiIcon },
   { label: 'Performance', icon: SpeedIcon },
   { label: 'Security', icon: SecurityIcon },
+  { label: 'Browser', icon: LanguageIcon },
   { label: 'UAT', icon: HowToRegIcon },
   { label: 'Release Quality', icon: VerifiedIcon },
 ] as const;
@@ -96,8 +99,9 @@ export function ReportsPage() {
       {tab === 7 && <ApiTestingTab products={products} environments={environments} />}
       {tab === 8 && <PerformanceTab products={products} environments={environments} />}
       {tab === 9 && <SecurityTab products={products} environments={environments} />}
-      {tab === 10 && <UatTab products={products} />}
-      {tab === 11 && <ReleaseQualityTab products={products} environments={environments} />}
+      {tab === 10 && <BrowserTab products={products} />}
+      {tab === 11 && <UatTab products={products} />}
+      {tab === 12 && <ReleaseQualityTab products={products} environments={environments} />}
     </>
   );
 }

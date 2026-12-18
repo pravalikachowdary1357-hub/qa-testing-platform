@@ -42,6 +42,27 @@ describe('buildWorkflow2Stages', () => {
     expect(buildWorkflow2Stages([{ status: 'SUSPENDED' }], []).targetcheck.state).toBe('ATTENTION');
   });
 
+  it('a failed retest counts as passed once a retry of it succeeds', () => {
+    const jobs = [
+      job({ id: 'f', status: 'FAILED' }),
+      job({ id: 'r1', status: 'FAILED', retryOfJobId: 'f' }),
+      job({ id: 'r2', retryOfJobId: 'r1' }),
+      job({ id: 'r3', retryOfJobId: 'f' }),
+    ];
+    const s = buildWorkflow2Stages([{ status: 'VERIFIED' }], jobs);
+    expect(s.center.state).toBe('DONE');
+    expect(s.retest.state).toBe('DONE');
+    expect(s.retest.summary).toBe('3/3 retest(s) passed');
+  });
+
+  it('a failed retest with no later success keeps retesting in progress', () => {
+    const jobs = [job({ id: 'f', status: 'FAILED' }), job({ id: 'r1', status: 'FAILED', retryOfJobId: 'f' })];
+    const s = buildWorkflow2Stages([{ status: 'VERIFIED' }], jobs);
+    expect(s.center.state).toBe('ATTENTION');
+    expect(s.retest.state).toBe('IN_PROGRESS');
+    expect(s.retest.summary).toBe('0/1 retest(s) passed');
+  });
+
   it('a retest that is still running is in progress', () => {
     const s = buildWorkflow2Stages([{ status: 'VERIFIED' }], [job({ id: 'f', status: 'FAILED' }), job({ id: 'r', status: 'RUNNING', retryOfJobId: 'f', hasEvidence: false })]);
     expect(s.retest.state).toBe('IN_PROGRESS');

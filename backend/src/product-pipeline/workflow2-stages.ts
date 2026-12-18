@@ -68,7 +68,9 @@ export function buildWorkflow2Stages(targets: PipelineTargetInput[], jobs: Pipel
   };
 
   const retries = jobs.filter((j) => j.retryOfJobId);
-  const retriesOk = retries.filter((j) => j.status === 'SUCCEEDED').length;
+  // A retest that failed but was itself retried successfully later is settled,
+  // the same way a failed run is settled once a retry of it succeeds.
+  const retriesOk = retries.filter((j) => j.status === 'SUCCEEDED' || retriedOk.has(j.id)).length;
   const retriesWaiting = retries.filter((j) => WAITING.includes(j.status)).length;
   const retest: PipelineStage = {
     key: 'retest', label: 'Retesting',
